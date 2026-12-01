@@ -1,0 +1,12 @@
+# Private login and local settings: never commit these files
+/profiles/
+/settings.json
+/.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*.log
+auth.json
+*.pem
+*.key
