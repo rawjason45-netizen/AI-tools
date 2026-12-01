@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 用量监控 · Antigravity &amp; Codex</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f1117;
+      --bg-elevated: #171a23;
+      --bg-card: #1b1f2a;
+      --bg-card-subtle: #141821;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: #eef1f7;
+      --text-secondary: #98a2b3;
+      --text-muted: #667085;
+      --accent: #4f8cff;
+      --accent-soft: rgba(79, 140, 255, 0.14);
+      --gemini: #5b8def;
+      --claude: #d97757;
+      --codex: #22c55e;
+      --ok: #22c55e;
+      --ok-soft: rgba(34, 197, 94, 0.14);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.15);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.16);
+      --track: rgba(255, 255, 255, 0.08);
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 7px;
+      --font-sans: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+    }
+
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f4f6fa;
+      --bg-elevated: #ffffff;
+      --bg-card: #ffffff;
+      --bg-card-subtle: #f8fafc;
+      --border: rgba(15, 23, 42, 0.08);
+      --border-strong: rgba(15, 23, 42, 0.14);
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.10);
+      --ok: #16a34a;
+      --ok-soft: rgba(22, 163, 74, 0.12);
+      --warn: #d97706;
+      --warn-soft: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.12);
+      --track: rgba(15, 23, 42, 0.08);
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 18px 20px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #3b82f6, #10b981);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-weight: 700;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-meta {
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+      display: inline-block;
+    }
+
+    .status-dot.syncing {
+      background: var(--accent);
+      animation: pulse 1s ease-in-out infinite;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-card-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+    }
+
+    .segmented button {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .segmented button.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #3b7cf0;
+      border-color: #3b7cf0;
+    }
+
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 4px 8px;
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--track);
+      color: var(--text);
+      border-color: transparent;
+    }
+
+    .btn-toggle.on {
+      border-color: var(--ok);
+      background: var(--ok-soft);
+      color: var(--ok);
+    }
+
+    .spin {
+      animation: spin 0.9s linear infinite;
+    }
+
+    /* Section Card */
+    .section {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .section-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+
+    .provider-logo {
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--track);
+      color: var(--text-secondary);
+    }
+
+    .pill.blue {
+      background: rgba(79, 140, 255, 0.16);
+      color: #60a5fa;
+    }
+
+    html[data-theme="light"] .pill.blue {
+      color: #1d4ed8;
+    }
+
+    .pill.green {
+      background: var(--ok-soft);
+      color: var(--ok);
+    }
+
+    .pill.amber {
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+
+    .pill.red {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .section-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    /* Antigravity 4-column quota strip */
+    .ag-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+
+    .quota-tile {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .quota-tile.highlight-gemini {
+      border-color: rgba(91, 141, 239, 0.34);
+    }
+
+    .tile-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .tile-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .tile-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .tile-value {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .tile-value.ok { color: var(--ok); }
+    .tile-value.warn { color: var(--warn); }
+    .tile-value.danger { color: var(--danger); }
+    .tile-value.muted { color: var(--text-muted); }
+
+    .progress-track {
+      height: 7px;
+      width: 100%;
+      background: var(--track);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.35s ease, background 0.25s ease;
+    }
+
+    .progress-fill.ok { background: linear-gradient(90deg, #16a34a, #22c55e); }
+    .progress-fill.warn { background: linear-gradient(90deg, #d97706, #f59e0b); }
+    .progress-fill.danger { background: linear-gradient(90deg, #dc2626, #ef4444); }
+    .progress-fill.gemini { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+
+    .tile-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Codex workspace cards grid */
+    .ws-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 12px;
+    }
+
+    .ws-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: border-color 0.15s;
+    }
+
+    .ws-card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .ws-card.unbound {
+      border-style: dashed;
+      background: var(--bg-card-subtle);
+    }
+
+    .ws-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .ws-name-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .ws-name {
+      font-size: 14.5px;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .ws-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .ws-metrics {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .metric-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .metric-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .metric-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .metric-num {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-num.ok { color: var(--ok); }
+    .metric-num.warn { color: var(--warn); }
+    .metric-num.danger { color: var(--danger); }
+
+    .metric-reset {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .unbound-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 4px 0 2px;
+    }
+
+    .unbound-hint {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    /* Banners & alerts */
+    .banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 13px;
+      border-radius: var(--radius-md);
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+    }
+
+    .banner.info {
+      background: var(--accent-soft);
+      border-color: rgba(79, 140, 255, 0.35);
+      color: var(--text);
+    }
+
+    .banner.error {
+      background: var(--danger-soft);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: var(--text);
+    }
+
+    .banner.success {
+      background: var(--ok-soft);
+      border-color: rgba(34, 197, 94, 0.35);
+      color: var(--text);
+    }
+
+    /* Native modal dialog */
+    dialog {
+      margin: auto;
+      padding: 0;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      background: var(--bg-elevated);
+      color: var(--text);
+      width: min(560px, calc(100vw - 32px));
+      max-height: 80vh;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    dialog::backdrop {
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(4px);
+    }
+
+    .dialog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .dialog-body {
+      padding: 14px 16px;
+      overflow-y: auto;
+      max-height: 60vh;
+    }
+
+    .model-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    .model-table th,
+    .model-table td {
+      text-align: left;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .model-table th {
+      color: var(--text-secondary);
+      font-weight: 600;
+      font-size: 11.5px;
+    }
+
+    .model-table td.num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      font-weight: 600;
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    @media (max-width: 640px) {
+      .app-shell { padding: 12px; }
+      .ws-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <!-- Top toolbar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">AI</div>
+        <div>
+          <div class="brand-title">AI 用量监控面板</div>
+          <div class="brand-meta">
+            <span id="statusDot" class="status-dot"></span>
+            <span id="updatedText">正在加载数据…</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="segmented" role="group" aria-label="百分比显示方式">
+          <button id="modeRemaining" class="active" type="button">剩余 %</button>
+          <button id="modeUsed" type="button">已用 %</button>
+        </div>
+
+        <button id="autostartBtn" class="btn btn-toggle" type="button" title="开机自动在托盘启动">
+          开机自启：关
+        </button>
+
+        <button id="themeBtn" class="btn" type="button" title="切换深浅色主题">
+          浅色
+        </button>
+
+        <button id="refreshBtn" class="btn btn-primary" type="button" title="立即刷新 (快捷键 R)">
+          <svg id="refreshIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+          刷新
+        </button>
+      </div>
+    </header>
+
+    <!-- Bind progress / toast banner -->
+    <div id="bindBanner" class="banner info" style="display:none;" role="status" aria-live="polite"></div>
+
+    <!-- Section 1: Antigravity -->
+    <section class="section" aria-labelledby="agHeading">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="provider-logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <defs>
+                <linearGradient id="agGrad" x1="0" y1="0" x2="24" y2="24">
+                  <stop offset="0%" stop-color="#4285F4"/>
+                  <stop offset="55%" stop-color="#8B5CF6"/>
+                  <stop offset="100%" stop-color="#34A853"/>
+                </linearGradient>
+              </defs>
+              <path d="M12 2L20 20H15.8L12 11.4L8.2 20H4L12 2Z" fill="url(#agGrad)"/>
+            </svg>
+          </span>
+          <h2 id="agHeading" class="section-title">Antigravity</h2>
+          <span id="agPlanPill" class="pill blue" style="display:none;"></span>
+          <span id="agEmailText" class="tile-sub"></span>
+        </div>
+        <div class="section-actions">
+          <button id="modelsModalBtn" class="btn" type="button" style="display:none;">模型明细</button>
+        </div>
+      </div>
+
+      <div id="agError" class="banner error" style="display:none;"></div>
+      <div id="agGrid" class="ag-grid"></div>
+    </section>
+
+    <!-- Section 2: Codex Multi-Workspace -->
+    <section class="section" aria-labelledby="codexHeading">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="provider-logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <rect x="2" y="2" width="20" height="20" rx="6" fill="#10a37f" fill-opacity="0.18" stroke="#10a37f" stroke-width="1.8"/>
+              <path d="M8.5 9L11.5 12L8.5 15M13 15H16" stroke="#10a37f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <h2 id="codexHeading" class="section-title">Codex 工作空间</h2>
+          <span id="codexCountPill" class="pill green" style="display:none;"></span>
+        </div>
+
+        <div class="section-actions">
+          <label class="checkbox-label">
+            <input id="showPersonalChk" type="checkbox" />
+            显示个人空间
+          </label>
+          <button id="addOtherWsBtn" class="btn" type="button">+ 绑定其他空间</button>
+        </div>
+      </div>
+
+      <div id="codexError" class="banner error" style="display:none;"></div>
+      <div id="wsGrid" class="ws-grid"></div>
+    </section>
+  </main>
+
+  <!-- Antigravity model breakdown dialog -->
+  <dialog id="modelsDialog" aria-labelledby="modelsDialogTitle">
+    <div class="dialog-head">
+      <strong id="modelsDialogTitle">Antigravity 模型配额明细</strong>
+      <button id="closeModelsDialog" class="btn btn-ghost" type="button">关闭</button>
+    </div>
+    <div class="dialog-body">
+      <table class="model-table">
+        <thead>
+          <tr>
+            <th>模型</th>
+            <th>分组</th>
+            <th style="text-align:right;">剩余</th>
+            <th style="text-align:right;">重置时间</th>
+          </tr>
+        </thead>
+        <tbody id="modelsTableBody"></tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <script>
+    const monitorToken = {{ csrf_token|tojson }};
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = (url, options = {}) => {
+      const method = (options.method || "GET").toUpperCase();
+      if (!["GET", "HEAD"].includes(method)) {
+        const headers = new Headers(options.headers || {});
+        headers.set("X-Monitor-Token", monitorToken);
+        options = {...options, headers};
+      }
+      return originalFetch(url, options);
+    };
+    const state = {
+      snapshot: null,
+      showUsed: false,
+      showPersonal: false,
+      theme: "dark",
+      bindPolling: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function pctTone(remainingPct) {
+      if (remainingPct == null) return "muted";
+      if (remainingPct >= 40) return "ok";
+      if (remainingPct >= 20) return "warn";
+      return "danger";
+    }
+
+    function formatPct(bucket) {
+      if (!bucket || bucket.remaining_percent == null) return "--";
+      const val = state.showUsed ? bucket.used_percent : bucket.remaining_percent;
+      const rounded = Math.abs(val - Math.round(val)) < 0.05 ? Math.round(val) : val.toFixed(1);
+      return `${rounded}%`;
+    }
+
+    function barWidth(bucket) {
+      if (!bucket || bucket.remaining_percent == null) return 0;
+      return state.showUsed ? bucket.used_percent : bucket.remaining_percent;
+    }
+
+    function formatCountdown(resetEpoch) {
+      if (!resetEpoch) return "未开始计时";
+      const diff = resetEpoch - Math.floor(Date.now() / 1000);
+      if (diff <= 0) return "即将重置";
+      const days = Math.floor(diff / 86400);
+      const hours = Math.floor((diff % 86400) / 3600);
+      const mins = Math.floor((diff % 3600) / 60);
+      if (days > 0) return `${days}天 ${hours}小时后重置`;
+      if (hours > 0) return `${hours}小时 ${mins}分后重置`;
+      return `${Math.max(1, mins)}分钟后重置`;
+    }
+
+    function formatResetClock(resetEpoch) {
+      if (!resetEpoch) return "";
+      const d = new Date(resetEpoch * 1000);
+      const now = new Date();
+      const sameDay = d.toDateString() === now.toDateString();
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mm = String(d.getMinutes()).padStart(2, "0");
+      if (sameDay) return `今天 ${hh}:${mm}`;
+      const m = d.getMonth() + 1;
+      const day = d.getDate();
+      return `${m}/${day} ${hh}:${mm}`;
+    }
+
+    function applyTheme(theme) {
+      state.theme = theme === "light" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", state.theme);
+      $("themeBtn").textContent = state.theme === "dark" ? "浅色" : "深色";
+    }
+
+    function renderAntigravity(ag) {
+      const errEl = $("agError");
+      const grid = $("agGrid");
+      const planPill = $("agPlanPill");
+      const emailEl = $("agEmailText");
+      const modelsBtn = $("modelsModalBtn");
+
+      if (!ag || !ag.ok) {
+        errEl.style.display = "flex";
+        errEl.textContent = (ag && ag.error) || "无法读取 Antigravity 用量";
+        planPill.style.display = "none";
+        modelsBtn.style.display = "none";
+        grid.innerHTML = "";
+        return;
+      }
+
+      errEl.style.display = ag.warnings && ag.warnings.length ? "flex" : "none";
+      errEl.textContent = ag.warnings && ag.warnings.length ? "部分配额接口不可用，显示可获取的数据。模型配额的周期可能不同于 5 小时。" : "";
+      if (ag.plan) {
+        planPill.textContent = ag.plan;
+        planPill.style.display = "inline-flex";
+      }
+      emailEl.textContent = ag.email || "";
+
+      const models = ag.models || [];
+      if (models.length > 0) {
+        modelsBtn.textContent = `模型明细 (${models.length})`;
+        modelsBtn.style.display = "inline-flex";
+      } else {
+        modelsBtn.style.display = "none";
+      }
+
+      const tiles = [
+        {
+          title: ag.gemini_5h && ag.gemini_5h.source === "models_fallback" ? "Gemini · 模型配额" : "Gemini · 5小时会话",
+          sub: ag.gemini_5h && ag.gemini_5h.source === "models_fallback" ? "来自模型实时配额" : "订阅配额池",
+          bucket: ag.gemini_5h,
+          highlight: true,
+          emptyHint: "暂无数据",
+        },
+        {
+          title: "Gemini · 周限额",
+          sub: ag.gemini_weekly ? "7 天滚动额度" : "Google 接口暂未下发",
+          bucket: ag.gemini_weekly,
+          highlight: true,
+          emptyHint: "接口未提供",
+        },
+        {
+          title: ag.third_party_5h && ag.third_party_5h.source === "models_fallback" ? "Claude + GPT · 模型配额" : "Claude + GPT · 5小时会话",
+          sub: ag.third_party_5h && ag.third_party_5h.source === "models_fallback" ? "来自模型实时配额" : "订阅配额池",
+          bucket: ag.third_party_5h,
+          highlight: false,
+          emptyHint: "暂无数据",
+        },
+        {
+          title: "Claude + GPT · 周限额",
+          sub: "7 天滚动额度",
+          bucket: ag.third_party_weekly,
+          highlight: false,
+          emptyHint: "暂无数据",
+        },
+      ];
+
+      grid.innerHTML = tiles.map((t) => {
+        const b = t.bucket;
+        const tone = b ? pctTone(b.remaining_percent) : "muted";
+        const barClass = (t.highlight && tone === "ok") ? "gemini" : (tone === "muted" ? "ok" : tone);
+        const w = barWidth(b);
+        const modeHint = state.showUsed ? "已用" : "剩余";
+        return `
+          <article class="quota-tile ${t.highlight ? "highlight-gemini" : ""}">
+            <div class="tile-top">
+              <div>
+                <div class="tile-label">${escapeHtml(t.title)}</div>
+                <div class="tile-sub">${escapeHtml(t.sub)}</div>
+              </div>
+              <div class="tile-value ${tone}">${formatPct(b)}</div>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuenow="${Math.round(w)}" aria-valuemin="0" aria-valuemax="100">
+              <div class="progress-fill ${barClass}" style="width:${w}%;"></div>
+            </div>
+            <div class="tile-footer">
+              <span data-reset-countdown="${b && b.reset_at ? b.reset_at : ""}">${b ? formatCountdown(b.reset_at) : escapeHtml(t.emptyHint || "暂无数据")}</span>
+              <span>${b && b.reset_at ? formatResetClock(b.reset_at) : (b ? modeHint : "--")}</span>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function renderCodex(codex) {
+      const errEl = $("codexError");
+      const grid = $("wsGrid");
+      const countPill = $("codexCountPill");
+
+      if (!codex || (!codex.ok && (!codex.workspaces || codex.workspaces.length === 0))) {
+        errEl.style.display = "flex";
+        errEl.textContent = (codex && codex.error) || "无法读取 Codex 工作空间";
+        countPill.style.display = "none";
+        grid.innerHTML = "";
+        return;
+      }
+
+      if (codex.error) {
+        errEl.style.display = "flex";
+        errEl.textContent = `工作空间列表发现异常：${codex.error}`;
+      } else {
+        errEl.style.display = "none";
+      }
+
+      const allWs = codex.workspaces || [];
+      const visible = allWs.filter((w) => state.showPersonal || w.structure !== "personal");
+      const boundCount = visible.filter((w) => w.bound).length;
+      countPill.textContent = `${boundCount} / ${visible.length} 已连接`;
+      countPill.style.display = "inline-flex";
+
+      const bindState = (state.snapshot && state.snapshot.bind_status) || { state: "idle" };
+      const isBindingAny = bindState.state === "running";
+
+      grid.innerHTML = visible.map((ws) => {
+        const planLabel = (ws.plan_type || "team").toUpperCase();
+        const planClass = planLabel === "FREE" ? "" : "blue";
+
+        if (!ws.bound) {
+          const isThisRunning = isBindingAny && bindState.target_account_id === ws.account_id;
+          return `
+            <article class="ws-card unbound">
+              <div class="ws-head">
+                <div class="ws-name-row">
+                  <span class="ws-name">${escapeHtml(ws.name)}</span>
+                  <span class="pill ${planClass}">${escapeHtml(planLabel)}</span>
+                </div>
+                <span class="pill">待授权</span>
+              </div>
+              <div class="unbound-body">
+                <p class="unbound-hint">
+                  已自动发现此工作空间。点击下方按钮将打开浏览器登录页，选中「<strong>${escapeHtml(ws.name)}</strong>」确认后即可同屏显示实时额度。
+                </p>
+                <button
+                  class="btn btn-primary"
+                  type="button"
+                  data-bind-id="${escapeHtml(ws.account_id)}"
+                  data-bind-name="${escapeHtml(ws.name)}"
+                  ${isBindingAny ? "disabled" : ""}
+                >
+                  ${isThisRunning ? "等待浏览器完成授权…" : "一键授权绑定"}
+                </button>
+              </div>
+            </article>
+          `;
+        }
+
+        const u = ws.usage;
+        if (!u || !u.ok) {
+          return `
+            <article class="ws-card">
+              <div class="ws-head">
+                <div class="ws-name-row">
+                  <span class="ws-name">${escapeHtml(ws.name)}</span>
+                  <span class="pill ${planClass}">${escapeHtml(planLabel)}</span>
+                  ${ws.is_primary ? '<span class="pill green">默认</span>' : ""}
+                </div>
+                <div class="ws-actions">
+                  <button class="btn btn-ghost" type="button" data-bind-id="${escapeHtml(ws.account_id)}" data-bind-name="${escapeHtml(ws.name)}">重绑</button>
+                </div>
+              </div>
+              <div class="banner error">${escapeHtml((u && u.error) || "读取配额失败，请重新授权")}</div>
+            </article>
+          `;
+        }
+
+        const s5 = u.session_5h;
+        const wk = u.weekly;
+        const t5 = s5 ? pctTone(s5.remaining_percent) : "muted";
+        const tw = wk ? pctTone(wk.remaining_percent) : "muted";
+        const credits = u.reset_credits || 0;
+
+        return `
+          <article class="ws-card">
+            <div class="ws-head">
+              <div class="ws-name-row">
+                <span class="ws-name">${escapeHtml(ws.name)}</span>
+                <span class="pill ${planClass}">${escapeHtml(planLabel)}</span>
+                ${ws.is_primary ? '<span class="pill green">默认</span>' : ""}
+                ${credits > 0 ? `<span class="pill amber" title="可用免费限额重置券">${credits} 张重置券</span>` : ""}
+                ${u.limit_reached ? '<span class="pill red">已触达限额</span>' : ""}
+              </div>
+              <div class="ws-actions">
+                ${!ws.is_primary ? `<button class="btn btn-ghost" type="button" title="解绑此工作空间" data-unbind-id="${escapeHtml(ws.account_id)}" data-unbind-name="${escapeHtml(ws.name)}">解绑</button>` : ""}
+              </div>
+            </div>
+
+            <div class="ws-metrics">
+              <div class="metric-row">
+                <div class="metric-header">
+                  <span class="metric-name">5 小时会话限额</span>
+                  <span class="metric-num ${t5}">${formatPct(s5)}</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill ${t5 === "muted" ? "ok" : t5}" style="width:${barWidth(s5)}%;"></div>
+                </div>
+                <div class="metric-reset">
+                  <span data-reset-countdown="${s5 && s5.reset_at ? s5.reset_at : ""}">${s5 ? formatCountdown(s5.reset_at) : "--"}</span>
+                  <span>${s5 && s5.reset_at ? formatResetClock(s5.reset_at) : ""}</span>
+                </div>
+              </div>
+
+              <div class="metric-row">
+                <div class="metric-header">
+                  <span class="metric-name">周限额（7天）</span>
+                  <span class="metric-num ${tw}">${formatPct(wk)}</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill ${tw === "muted" ? "ok" : tw}" style="width:${barWidth(wk)}%;"></div>
+                </div>
+                <div class="metric-reset">
+                  <span data-reset-countdown="${wk && wk.reset_at ? wk.reset_at : ""}">${wk ? formatCountdown(wk.reset_at) : "--"}</span>
+                  <span>${wk && wk.reset_at ? formatResetClock(wk.reset_at) : ""}</span>
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function renderBindBanner(bindStatus) {
+      const el = $("bindBanner");
+      if (!bindStatus || bindStatus.state === "idle") {
+        el.style.display = "none";
+        return;
+      }
+      el.style.display = "flex";
+      el.className = "banner " + (
+        bindStatus.state === "running" ? "info" :
+        bindStatus.state === "success" ? "success" : "error"
+      );
+      el.innerHTML = `<span>${escapeHtml(bindStatus.message || "")}</span>`;
+      if (bindStatus.state !== "running") {
+        setTimeout(() => {
+          if (state.snapshot?.bind_status?.state !== "running") {
+            el.style.display = "none";
+          }
+        }, 6000);
+      }
+    }
+
+    function renderAll() {
+      const snap = state.snapshot;
+      if (!snap) return;
+
+      const dot = $("statusDot");
+      const updatedText = $("updatedText");
+      const refreshIcon = $("refreshIcon");
+      const refreshBtn = $("refreshBtn");
+
+      if (snap.refreshing) {
+        dot.classList.add("syncing");
+        refreshIcon.classList.add("spin");
+        refreshBtn.disabled = true;
+      } else {
+        dot.classList.remove("syncing");
+        refreshIcon.classList.remove("spin");
+        refreshBtn.disabled = false;
+      }
+
+      if (snap.updated_at) {
+        const dt = new Date(snap.updated_at * 1000);
+        const hh = String(dt.getHours()).padStart(2, "0");
+        const mm = String(dt.getMinutes()).padStart(2, "0");
+        const ss = String(dt.getSeconds()).padStart(2, "0");
+        updatedText.textContent = `更新于 ${hh}:${mm}:${ss} · 每 ${snap.settings?.refresh_interval_seconds || 60}s 自动同步`;
+      } else {
+        updatedText.textContent = "正在首次拉取…";
+      }
+
+      const autoBtn = $("autostartBtn");
+      autoBtn.classList.toggle("on", Boolean(snap.autostart));
+      autoBtn.textContent = snap.autostart ? "开机自启：开" : "开机自启：关";
+
+      $("modeRemaining").classList.toggle("active", !state.showUsed);
+      $("modeUsed").classList.toggle("active", state.showUsed);
+      $("showPersonalChk").checked = state.showPersonal;
+
+      renderBindBanner(snap.bind_status);
+      renderAntigravity(snap.antigravity);
+      renderCodex(snap.codex);
+    }
+
+    async function loadStatus(syncSettings = false) {
+      try {
+        const res = await fetch("/api/status", { cache: "no-store" });
+        const snap = await res.json();
+        state.snapshot = snap;
+        if (syncSettings && snap.settings) {
+          state.showUsed = Boolean(snap.settings.show_used_percent);
+          state.showPersonal = Boolean(snap.settings.show_personal_workspace);
+          applyTheme(snap.settings.theme || "dark");
+        }
+        renderAll();
+        if (snap.bind_status && snap.bind_status.state === "running") {
+          ensureBindPolling();
+        }
+      } catch (err) {
+        $("updatedText").textContent = "本地服务连接失败";
+      }
+    }
+
+    async function forceRefresh() {
+      $("refreshBtn").disabled = true;
+      $("refreshIcon").classList.add("spin");
+      try {
+        const res = await fetch("/api/refresh", { method: "POST" });
+        state.snapshot = await res.json();
+        renderAll();
+      } finally {
+        $("refreshBtn").disabled = false;
+        $("refreshIcon").classList.remove("spin");
+      }
+    }
+
+    async function saveSetting(partial) {
+      await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(partial),
+      });
+    }
+
+    function ensureBindPolling() {
+      if (state.bindPolling) return;
+      state.bindPolling = setInterval(async () => {
+        await loadStatus(false);
+        const st = state.snapshot?.bind_status?.state;
+        if (st && st !== "running") {
+          clearInterval(state.bindPolling);
+          state.bindPolling = null;
+        }
+      }, 1500);
+    }
+
+    async function startBind(accountId, name) {
+      const res = await fetch("/api/codex/bind", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account_id: accountId || null, name: name || null }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        renderBindBanner({ state: "error", message: data.error || "无法启动登录" });
+        return;
+      }
+      if (state.snapshot) {
+        state.snapshot.bind_status = data.bind_status;
+      }
+      renderAll();
+      ensureBindPolling();
+    }
+
+    async function unbindWorkspace(accountId, name) {
+      if (!confirm(`确定要解绑工作空间「${name}」的监控凭据吗？（不会影响你的主 Codex 登录）`)) return;
+      const res = await fetch("/api/codex/unbind", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account_id: accountId }),
+      });
+      const data = await res.json();
+      if (data.snapshot) {
+        state.snapshot = data.snapshot;
+        renderAll();
+      }
+    }
+
+    function openModelsDialog() {
+      const models = state.snapshot?.antigravity?.models || [];
+      const tbody = $("modelsTableBody");
+      tbody.innerHTML = models.map((m) => {
+        const fam = m.family === "gemini" ? "Gemini" : (m.family === "claude_gpt" ? "Claude / GPT" : "其他");
+        const val = state.showUsed ? `${m.used_percent}% 已用` : `${m.remaining_percent}%`;
+        return `
+          <tr>
+            <td><strong>${escapeHtml(m.display_name)}</strong><div class="tile-sub">${escapeHtml(m.id)}</div></td>
+            <td><span class="pill ${m.family === "gemini" ? "blue" : ""}">${fam}</span></td>
+            <td class="num">${val}</td>
+            <td class="num">${m.reset_at ? formatResetClock(m.reset_at) : "--"}</td>
+          </tr>
+        `;
+      }).join("");
+      $("modelsDialog").showModal();
+    }
+
+    // Event wiring
+    $("refreshBtn").addEventListener("click", forceRefresh);
+
+    $("modeRemaining").addEventListener("click", () => {
+      state.showUsed = false;
+      renderAll();
+      saveSetting({ show_used_percent: false });
+    });
+
+    $("modeUsed").addEventListener("click", () => {
+      state.showUsed = true;
+      renderAll();
+      saveSetting({ show_used_percent: true });
+    });
+
+    $("showPersonalChk").addEventListener("change", (e) => {
+      state.showPersonal = e.target.checked;
+      renderAll();
+      saveSetting({ show_personal_workspace: state.showPersonal });
+    });
+
+    $("themeBtn").addEventListener("click", () => {
+      const next = state.theme === "dark" ? "light" : "dark";
+      applyTheme(next);
+      saveSetting({ theme: next });
+    });
+
+    $("autostartBtn").addEventListener("click", async () => {
+      const next = !(state.snapshot && state.snapshot.autostart);
+      const res = await fetch("/api/autostart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: next }),
+      });
+      const data = await res.json();
+      if (state.snapshot) {
+        state.snapshot.autostart = data.autostart;
+        renderAll();
+      }
+    });
+
+    $("addOtherWsBtn").addEventListener("click", () => startBind(null, "新工作空间"));
+    $("modelsModalBtn").addEventListener("click", openModelsDialog);
+    $("closeModelsDialog").addEventListener("click", () => $("modelsDialog").close());
+    $("modelsDialog").addEventListener("click", (e) => {
+      if (e.target === $("modelsDialog")) $("modelsDialog").close();
+    });
+
+    $("wsGrid").addEventListener("click", (e) => {
+      const bindBtn = e.target.closest("[data-bind-id]");
+      if (bindBtn) {
+        startBind(bindBtn.getAttribute("data-bind-id"), bindBtn.getAttribute("data-bind-name"));
+        return;
+      }
+      const unbindBtn = e.target.closest("[data-unbind-id]");
+      if (unbindBtn) {
+        unbindWorkspace(unbindBtn.getAttribute("data-unbind-id"), unbindBtn.getAttribute("data-unbind-name"));
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (document.activeElement && ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+        forceRefresh();
+      }
+    });
+
+    // Live countdown ticker & periodic status sync
+    setInterval(() => {
+      document.querySelectorAll("[data-reset-countdown]").forEach((el) => {
+        const epoch = Number(el.getAttribute("data-reset-countdown"));
+        if (epoch > 0) el.textContent = formatCountdown(epoch);
+      });
+    }, 30000);
+
+    setInterval(() => loadStatus(false), 15000);
+    window.addEventListener("focus", () => loadStatus(false));
+
+    loadStatus(true);
+  </script>
+</body>
+</html>

@@ -1,0 +1,505 @@
+"""Compact hover flyout mini-panel for Windows system tray (zero extra dependencies)."""
+
+from __future__ import annotations
+
+import ctypes
+import ctypes.wintypes as wt
+import queue
+import time
+import tkinter as tk
+from datetime import datetime
+from typing import Any, Callable
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+user32.GetCursorPos.argtypes = [ctypes.POINTER(wt.POINT)]
+user32.GetCursorPos.restype = wt.BOOL
+user32.SystemParametersInfoW.argtypes = [wt.UINT, wt.UINT, ctypes.c_void_p, wt.UINT]
+user32.SystemParametersInfoW.restype = wt.BOOL
+
+GWL_EXSTYLE = -20
+WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_NOACTIVATE = 0x08000000
+SPI_GETWORKAREA = 0x0030
+
+THEMES = {
+    "dark": {
+        "bg": "#151821",
+        "header_bg": "#1a1f2b",
+        "row_alt": "#191e29",
+        "border": "#2e3648",
+        "divider": "#262d3d",
+        "text": "#eef1f7",
+        "sub": "#98a2b3",
+        "muted": "#667085",
+        "ok": "#22c55e",
+        "gemini": "#60a5fa",
+        "warn": "#f59e0b",
+        "danger": "#ef4444",
+        "btn_bg": "#232938",
+        "btn_fg": "#dbe3f2",
+        "btn_hover": "#2f384d",
+    },
+    "light": {
+        "bg": "#ffffff",
+        "header_bg": "#f4f6fa",
+        "row_alt": "#f8fafc",
+        "border": "#cbd5e1",
+        "divider": "#e2e8f0",
+        "text": "#0f172a",
+        "sub": "#475569",
+        "muted": "#94a3b8",
+        "ok": "#16a34a",
+        "gemini": "#2563eb",
+        "warn": "#d97706",
+        "danger": "#dc2626",
+        "btn_bg": "#e2e8f0",
+        "btn_fg": "#1e293b",
+        "btn_hover": "#cbd5e1",
+    },
+}
+
+
+def enable_dpi_awareness() -> None:
+    try:
+        shcore = ctypes.WinDLL("shcore")
+        shcore.SetProcessDpiAwareness(2)  # Per-monitor DPI aware
+    except Exception:
+        try:
+            user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def _get_cursor_pos() -> tuple[int, int]:
+    pt = wt.POINT()
+    user32.GetCursorPos(ctypes.byref(pt))
+    return pt.x, pt.y
+
+
+def _get_work_area() -> tuple[int, int, int, int]:
+    rect = wt.RECT()
+    if user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(rect), 0):
+        return rect.left, rect.top, rect.right, rect.bottom
+    return 0, 0, 1920, 1040
+
+
+def _format_reset_short(reset_epoch: int | None, has_bucket: bool, empty_label: str = "--") -> str:
+    if not has_bucket:
+        return empty_label
+    if not reset_epoch:
+        return "未计时"
+    now = datetime.now()
+    dt = datetime.fromtimestamp(reset_epoch)
+    diff = reset_epoch - int(time.time())
+    if diff <= 0:
+        return "即将重置"
+    hhmm = dt.strftime("%H:%M")
+    if dt.date() == now.date():
+        return f"今天 {hhmm}"
+    return f"{dt.month}/{dt.day} {hhmm}"
+
+
+def _format_pct(bucket: dict[str, Any] | None, show_used: bool) -> str:
+    if not bucket or bucket.get("remaining_percent") is None:
+        return "--"
+    val = bucket["used_percent"] if show_used else bucket["remaining_percent"]
+    if abs(val - round(val)) < 0.05:
+        return f"{round(val)}%"
+    return f"{val:.1f}%"
+
+
+def _tone_color(bucket: dict[str, Any] | None, palette: dict[str, str], is_gemini: bool = False) -> str:
+    if not bucket or bucket.get("remaining_percent") is None:
+        return palette["muted"]
+    rem = float(bucket["remaining_percent"])
+    if rem < 20:
+        return palette["danger"]
+    if rem < 40:
+        return palette["warn"]
+    return palette["gemini"] if is_gemini else palette["ok"]
+
+
+def _build_rows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
+    settings = snapshot.get("settings") or {}
+    show_used = bool(settings.get("show_used_percent", False))
+    show_personal = bool(settings.get("show_personal_workspace", False))
+
+    rows: list[dict[str, Any]] = []
+
+    ag = snapshot.get("antigravity") or {}
+    if ag.get("ok"):
+        g5 = ag.get("gemini_5h")
+        gw = ag.get("gemini_weekly")
+        rows.append(
+            {
+                "name": "Antigravity · Gemini" + (" (模型)" if g5 and g5.get("source") == "models_fallback" else ""),
+                "is_gemini": True,
+                "s5_pct": _format_pct(g5, show_used),
+                "s5_reset": _format_reset_short(g5.get("reset_at") if g5 else None, g5 is not None),
+                "s5_bucket": g5,
+                "wk_pct": _format_pct(gw, show_used),
+                "wk_reset": _format_reset_short(
+                    gw.get("reset_at") if gw else None, gw is not None, empty_label="未下发"
+                ),
+                "wk_bucket": gw,
+            }
+        )
+        t5 = ag.get("third_party_5h")
+        tw = ag.get("third_party_weekly")
+        rows.append(
+            {
+                "name": "Antigravity · C+G" + (" (模型)" if t5 and t5.get("source") == "models_fallback" else ""),
+                "is_gemini": False,
+                "s5_pct": _format_pct(t5, show_used),
+                "s5_reset": _format_reset_short(t5.get("reset_at") if t5 else None, t5 is not None),
+                "s5_bucket": t5,
+                "wk_pct": _format_pct(tw, show_used),
+                "wk_reset": _format_reset_short(tw.get("reset_at") if tw else None, tw is not None),
+                "wk_bucket": tw,
+            }
+        )
+    else:
+        rows.append(
+            {
+                "name": "Antigravity",
+                "is_gemini": True,
+                "s5_pct": "异常",
+                "s5_reset": "--",
+                "s5_bucket": None,
+                "wk_pct": "--",
+                "wk_reset": "--",
+                "wk_bucket": None,
+            }
+        )
+
+    codex = snapshot.get("codex") or {}
+    for ws in codex.get("workspaces") or []:
+        if not show_personal and ws.get("structure") == "personal":
+            continue
+        name = ws.get("name") or "Codex"
+        if ws.get("is_primary"):
+            name = f"{name} ★"
+        if not ws.get("bound"):
+            rows.append(
+                {
+                    "name": name,
+                    "is_gemini": False,
+                    "s5_pct": "未绑定",
+                    "s5_reset": "--",
+                    "s5_bucket": None,
+                    "wk_pct": "--",
+                    "wk_reset": "--",
+                    "wk_bucket": None,
+                }
+            )
+            continue
+        u = ws.get("usage") or {}
+        if not u.get("ok"):
+            rows.append(
+                {
+                    "name": name,
+                    "is_gemini": False,
+                    "s5_pct": "失败",
+                    "s5_reset": "--",
+                    "s5_bucket": None,
+                    "wk_pct": "--",
+                    "wk_reset": "--",
+                    "wk_bucket": None,
+                }
+            )
+            continue
+        s5 = u.get("session_5h")
+        wk = u.get("weekly")
+        rows.append(
+            {
+                "name": name,
+                "is_gemini": False,
+                "s5_pct": _format_pct(s5, show_used),
+                "s5_reset": _format_reset_short(s5.get("reset_at") if s5 else None, s5 is not None),
+                "s5_bucket": s5,
+                "wk_pct": _format_pct(wk, show_used),
+                "wk_reset": _format_reset_short(wk.get("reset_at") if wk else None, wk is not None),
+                "wk_bucket": wk,
+            }
+        )
+
+    return rows
+
+
+class MiniHoverPanel:
+    """Thread-safe borderless Tk hover card driven via an event queue."""
+
+    def __init__(
+        self,
+        get_snapshot: Callable[[], dict[str, Any]],
+        on_open_full: Callable[[], None],
+        on_refresh: Callable[[], None],
+    ) -> None:
+        self._get_snapshot = get_snapshot
+        self._on_open_full = on_open_full
+        self._on_refresh = on_refresh
+        self._queue: queue.Queue[tuple[str, Any]] = queue.Queue()
+
+        self._visible = False
+        self._anchor_pos: tuple[int, int] = (0, 0)
+        self._last_hover_ts: float = 0.0
+        self._pending_show_job: str | None = None
+        self._leave_since: float | None = None
+
+        enable_dpi_awareness()
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.root.overrideredirect(True)
+        self.root.attributes("-topmost", True)
+        self.root.title("AI 用量速览")
+
+        self._apply_noactivate_style()
+
+        self._outer = tk.Frame(self.root, bd=1, relief="solid")
+        self._outer.pack(fill="both", expand=True)
+
+        self._content_frame = tk.Frame(self._outer)
+        self._content_frame.pack(fill="both", expand=True)
+
+        self.root.after(40, self._poll_queue)
+        self.root.after(150, self._watch_pointer)
+
+    def _apply_noactivate_style(self) -> None:
+        try:
+            self.root.update_idletasks()
+            hwnd = self.root.winfo_id()
+            # Walk up to top-level HWND
+            parent = ctypes.windll.user32.GetParent(hwnd)
+            target = parent if parent else hwnd
+            style = ctypes.windll.user32.GetWindowLongW(target, GWL_EXSTYLE)
+            ctypes.windll.user32.SetWindowLongW(
+                target, GWL_EXSTYLE, style | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+            )
+        except Exception:
+            pass
+
+    # --- Thread-safe external API ---
+
+    def notify_tray_hover(self, x: int, y: int) -> None:
+        self._queue.put(("hover", (x, y)))
+
+    def notify_hide(self) -> None:
+        self._queue.put(("hide", None))
+
+    def notify_data_updated(self) -> None:
+        self._queue.put(("refresh_view", None))
+
+    def notify_quit(self) -> None:
+        self._queue.put(("quit", None))
+
+    def run_mainloop(self) -> None:
+        self.root.mainloop()
+
+    # --- Tk-thread internals ---
+
+    def _poll_queue(self) -> None:
+        try:
+            while True:
+                event, payload = self._queue.get_nowait()
+                if event == "hover":
+                    x, y = payload
+                    self._anchor_pos = (x, y)
+                    self._last_hover_ts = time.time()
+                    self._leave_since = None
+                    if not self._visible and self._pending_show_job is None:
+                        self._pending_show_job = self.root.after(160, self._maybe_show)
+                elif event == "hide":
+                    self._cancel_pending_show()
+                    self._hide_now()
+                elif event == "refresh_view":
+                    if self._visible:
+                        self._render()
+                elif event == "quit":
+                    self.root.destroy()
+                    return
+        except queue.Empty:
+            pass
+        self.root.after(40, self._poll_queue)
+
+    def _cancel_pending_show(self) -> None:
+        if self._pending_show_job is not None:
+            try:
+                self.root.after_cancel(self._pending_show_job)
+            except Exception:
+                pass
+            self._pending_show_job = None
+
+    def _maybe_show(self) -> None:
+        self._pending_show_job = None
+        cx, cy = _get_cursor_pos()
+        ax, ay = self._anchor_pos
+        if abs(cx - ax) <= 36 and abs(cy - ay) <= 36:
+            self._show_at(ax, ay)
+
+    def _show_at(self, anchor_x: int, anchor_y: int) -> None:
+        self._render()
+        self.root.update_idletasks()
+        w = self.root.winfo_reqwidth()
+        h = self.root.winfo_reqheight()
+        wl, wt_y, wr, wb = _get_work_area()
+
+        x = anchor_x - w // 2
+        x = max(wl + 8, min(x, wr - w - 10))
+        # Position neatly just above the taskbar (or below if taskbar is at top)
+        if anchor_y >= wb - 20:
+            y = wb - h - 8
+        elif anchor_y <= wt_y + 20:
+            y = wt_y + 8
+        else:
+            y = max(wt_y + 8, min(anchor_y - h - 14, wb - h - 8))
+
+        self.root.geometry(f"{w}x{h}+{x}+{y}")
+        self.root.deiconify()
+        self._apply_noactivate_style()
+        self.root.lift()
+        self._visible = True
+        self._leave_since = None
+
+    def _hide_now(self) -> None:
+        if self._visible:
+            self.root.withdraw()
+            self._visible = False
+            self._leave_since = None
+
+    def _watch_pointer(self) -> None:
+        if self._visible:
+            cx, cy = _get_cursor_pos()
+            rx = self.root.winfo_rootx()
+            ry = self.root.winfo_rooty()
+            rw = self.root.winfo_width()
+            rh = self.root.winfo_height()
+            in_panel = (rx - 14 <= cx <= rx + rw + 14) and (ry - 14 <= cy <= ry + rh + 24)
+            ax, ay = self._anchor_pos
+            near_icon = (abs(cx - ax) <= 34 and abs(cy - ay) <= 34)
+            if in_panel or near_icon:
+                self._leave_since = None
+            else:
+                now = time.time()
+                if self._leave_since is None:
+                    self._leave_since = now
+                elif now - self._leave_since >= 0.35:
+                    self._hide_now()
+        self.root.after(120, self._watch_pointer)
+
+    def _render(self) -> None:
+        snap = self._get_snapshot()
+        settings = snap.get("settings") or {}
+        theme_name = "light" if settings.get("theme") == "light" else "dark"
+        pal = THEMES[theme_name]
+        show_used = bool(settings.get("show_used_percent", False))
+        mode_tag = "已用" if show_used else "剩余"
+
+        self.root.configure(bg=pal["border"])
+        self._outer.configure(bg=pal["border"], bd=1)
+        self._content_frame.configure(bg=pal["bg"])
+
+        for child in self._content_frame.winfo_children():
+            child.destroy()
+
+        # Header bar
+        header = tk.Frame(self._content_frame, bg=pal["header_bg"], padx=12, pady=8)
+        header.pack(fill="x")
+
+        updated_at = snap.get("updated_at")
+        ts_str = datetime.fromtimestamp(updated_at).strftime("%H:%M:%S") if updated_at else "加载中…"
+        title_lbl = tk.Label(
+            header,
+            text=f"AI 用量速览（{mode_tag}）",
+            bg=pal["header_bg"],
+            fg=pal["text"],
+            font=("Microsoft YaHei UI", 9, "bold"),
+        )
+        title_lbl.pack(side="left")
+
+        time_lbl = tk.Label(
+            header,
+            text=f"  {ts_str}",
+            bg=pal["header_bg"],
+            fg=pal["muted"],
+            font=("Consolas", 8),
+        )
+        time_lbl.pack(side="left")
+
+        def _make_btn(parent: tk.Widget, text: str, cmd: Callable[[], None]) -> tk.Label:
+            lbl = tk.Label(
+                parent,
+                text=text,
+                bg=pal["btn_bg"],
+                fg=pal["btn_fg"],
+                font=("Microsoft YaHei UI", 8),
+                padx=7,
+                pady=2,
+                cursor="hand2",
+            )
+            lbl.bind("<Enter>", lambda _e: lbl.configure(bg=pal["btn_hover"]))
+            lbl.bind("<Leave>", lambda _e: lbl.configure(bg=pal["btn_bg"]))
+            lbl.bind("<Button-1>", lambda _e: cmd())
+            return lbl
+
+        def _open_full() -> None:
+            self._hide_now()
+            self._on_open_full()
+
+        btn_full = _make_btn(header, "完整面板", _open_full)
+        btn_full.pack(side="right", padx=(6, 0))
+
+        btn_ref = _make_btn(header, "刷新", self._on_refresh)
+        btn_ref.pack(side="right")
+
+        # Divider
+        tk.Frame(self._content_frame, bg=pal["divider"], height=1).pack(fill="x")
+
+        # Table container
+        table = tk.Frame(self._content_frame, bg=pal["bg"], padx=12, pady=8)
+        table.pack(fill="both", expand=True)
+
+        headers = [
+            ("账号 / 空间", "w", 0, (0, 14)),
+            ("5h/模型", "e", 1, (0, 6)),
+            ("重置", "w", 2, (0, 16)),
+            ("周限额", "e", 3, (0, 6)),
+            ("周重置", "w", 4, (0, 0)),
+        ]
+        for text, anchor, col, pad in headers:
+            tk.Label(
+                table,
+                text=text,
+                bg=pal["bg"],
+                fg=pal["muted"],
+                font=("Microsoft YaHei UI", 8),
+                anchor=anchor,
+            ).grid(row=0, column=col, sticky="ew", padx=pad, pady=(0, 5))
+
+        rows = _build_rows(snap)
+        for idx, r in enumerate(rows, start=1):
+            row_bg = pal["row_alt"] if idx % 2 == 0 else pal["bg"]
+            name_text = r["name"]
+            if len(name_text) > 20:
+                name_text = name_text[:19] + "…"
+
+            c5 = _tone_color(r["s5_bucket"], pal, is_gemini=r["is_gemini"])
+            cw = _tone_color(r["wk_bucket"], pal, is_gemini=r["is_gemini"])
+
+            cells = [
+                (name_text, pal["text"], ("Microsoft YaHei UI", 9, "bold"), "w", (0, 14)),
+                (r["s5_pct"], c5, ("Consolas", 9, "bold"), "e", (0, 6)),
+                (r["s5_reset"], pal["sub"], ("Microsoft YaHei UI", 8), "w", (0, 16)),
+                (r["wk_pct"], cw, ("Consolas", 9, "bold"), "e", (0, 6)),
+                (r["wk_reset"], pal["sub"], ("Microsoft YaHei UI", 8), "w", (0, 0)),
+            ]
+            for col, (txt, fg, fnt, anc, pad) in enumerate(cells):
+                tk.Label(
+                    table,
+                    text=txt,
+                    bg=row_bg,
+                    fg=fg,
+                    font=fnt,
+                    anchor=anc,
+                    pady=4,
+                    padx=3 if col == 0 else 2,
+                ).grid(row=idx, column=col, sticky="ew", padx=pad)
