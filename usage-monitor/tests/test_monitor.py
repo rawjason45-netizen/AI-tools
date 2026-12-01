@@ -157,6 +157,17 @@ class CreditsAndRecommendationsTests(unittest.TestCase):
 
 
 class MiniPanelTests(unittest.TestCase):
+    def test_dpi_scaled_dimensions_and_position(self):
+        import mini_popup
+        self.assertEqual(mini_popup._scaled_px(60, 96), 60)
+        self.assertEqual(mini_popup._scaled_px(60, 144), 90)
+        self.assertEqual(mini_popup._scaled_px(60, 192), 120)
+        self.assertEqual(mini_popup._scaled_px(0, 192), 0)
+        x, y = mini_popup._panel_position(3200, 2100, 1200, 700, (1920, 0, 5760, 2160), 192)
+        self.assertGreaterEqual(x, 1920)
+        self.assertLessEqual(x + 1200, 5760)
+        self.assertLessEqual(y + 700, 2100 - 48)
+
     def test_antigravity_missing_reset_timer_and_missing_bucket(self):
         import mini_popup
         snapshot = {'antigravity': {'ok': True, 'third_party_5h': {'remaining_percent': 100, 'used_percent': 0, 'reset_at': None}}, 'codex': {}}

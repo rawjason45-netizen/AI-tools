@@ -112,21 +112,43 @@ def _get_work_area(x: int, y: int) -> tuple[int, int, int, int]:
     return 0, 0, 1920, 1040
 
 
+def _dpi_for_point(x: int, y: int) -> int:
+    """Get the effective Windows DPI of the display containing the tray icon."""
+    try:
+        user32.MonitorFromPoint.argtypes = [wt.POINT, wt.DWORD]
+        user32.MonitorFromPoint.restype = wt.HANDLE
+        monitor = user32.MonitorFromPoint(wt.POINT(x, y), 2)
+        shcore = ctypes.WinDLL("shcore")
+        shcore.GetDpiForMonitor.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.POINTER(wt.UINT), ctypes.POINTER(wt.UINT)]
+        shcore.GetDpiForMonitor.restype = ctypes.c_long
+        dpi_x, dpi_y = wt.UINT(), wt.UINT()
+        if monitor and shcore.GetDpiForMonitor(monitor, 0, ctypes.byref(dpi_x), ctypes.byref(dpi_y)) == 0 and dpi_x.value:
+            return dpi_x.value
+    except (OSError, AttributeError):
+        pass
+    return 96
+
+
+def _scaled_px(value: int, dpi: int) -> int:
+    return max(1, round(value * dpi / 96)) if value else 0
+
+
 def _panel_position(x: int, y: int, width: int, height: int,
-                    area: tuple[int, int, int, int]) -> tuple[int, int]:
+                    area: tuple[int, int, int, int], dpi: int = 96) -> tuple[int, int]:
     left, top, right, bottom = area
-    px = max(left + 8, min(x - width // 2, right - width - 8))
-    above = min(y - height - 24, bottom - height - 8)
-    below = max(y + 24, top + 8)
-    if above >= top + 8:
+    margin, gap = _scaled_px(8, dpi), _scaled_px(24, dpi)
+    px = max(left + margin, min(x - width // 2, right - width - margin))
+    above = min(y - height - gap, bottom - height - margin)
+    below = max(y + gap, top + margin)
+    if above >= top + margin:
         return px, above
-    if below + height <= bottom - 8:
+    if below + height <= bottom - margin:
         return px, below
-    py = max(top + 8, min(y - height // 2, bottom - height - 8))
-    if x - width - 24 >= left + 8:
-        return x - width - 24, py
-    if x + 24 + width <= right - 8:
-        return x + 24, py
+    py = max(top + margin, min(y - height // 2, bottom - height - margin))
+    if x - width - gap >= left + margin:
+        return x - width - gap, py
+    if x + gap + width <= right - margin:
+        return x + gap, py
     return px, py
 
 
@@ -330,6 +352,7 @@ class MiniHoverPanel:
         self._last_hover_ts: float = 0.0
         self._pending_show_job: str | None = None
         self._leave_since: float | None = None
+        self._dpi = 96
 
         enable_dpi_awareness()
         self.root = tk.Tk()
@@ -414,7 +437,8 @@ class MiniHoverPanel:
                     left, top = self.root.winfo_rootx(), self.root.winfo_rooty()
                     inside = left <= x < left + self.root.winfo_width() and top <= y < top + self.root.winfo_height()
                     ax, ay = self._anchor_pos
-                    on_tray_icon = abs(x - ax) <= 12 and abs(y - ay) <= 12
+                    tolerance = _scaled_px(12, getattr(self, "_dpi", 96))
+                    on_tray_icon = abs(x - ax) <= tolerance and abs(y - ay) <= tolerance
                     if not inside and not on_tray_icon:
                         self._hide_now()
                 elif event == "refresh_view":
@@ -443,11 +467,13 @@ class MiniHoverPanel:
             self._show_at(ax, ay)
 
     def _show_at(self, anchor_x: int, anchor_y: int) -> None:
+        self._dpi = _dpi_for_point(anchor_x, anchor_y)
+        self.root.tk.call("tk", "scaling", self._dpi / 72.0)
         self._render()
         self.root.update_idletasks()
         w = self.root.winfo_reqwidth()
         h = self.root.winfo_reqheight()
-        x, y = _panel_position(anchor_x, anchor_y, w, h, _get_work_area(anchor_x, anchor_y))
+        x, y = _panel_position(anchor_x, anchor_y, w, h, _get_work_area(anchor_x, anchor_y), self._dpi)
         self.root.geometry(f"{w}x{h}{x:+d}{y:+d}")
         self.root.deiconify()
         self._apply_noactivate_style()
@@ -466,6 +492,7 @@ class MiniHoverPanel:
             self._leave_since = None
 
     def _render(self) -> None:
+        px = lambda value: _scaled_px(value, self._dpi)
         snap = self._get_snapshot()
         settings = snap.get("settings") or {}
         theme_name = "light" if settings.get("theme") == "light" else "dark"
@@ -479,7 +506,7 @@ class MiniHoverPanel:
             child.destroy()
 
         # Header bar
-        header = tk.Frame(self._content_frame, bg=pal["header_bg"], padx=12, pady=8)
+        header = tk.Frame(self._content_frame, bg=pal["header_bg"], padx=px(12), pady=px(8))
         header.pack(fill="x")
 
         updated_at = snap.get("updated_at")
@@ -509,8 +536,8 @@ class MiniHoverPanel:
                 bg=pal["btn_bg"],
                 fg=pal["btn_fg"],
                 font=("Microsoft YaHei UI", 8),
-                padx=7,
-                pady=2,
+                padx=px(7),
+                pady=px(2),
                 cursor="hand2",
             )
             lbl.bind("<Enter>", lambda _e: lbl.configure(bg=pal["btn_hover"]))
@@ -523,16 +550,16 @@ class MiniHoverPanel:
             self._on_open_full()
 
         btn_full = _make_btn(header, "完整面板", _open_full)
-        btn_full.pack(side="right", padx=(6, 0))
+        btn_full.pack(side="right", padx=(px(6), 0))
 
         btn_ref = _make_btn(header, "刷新", self._on_refresh)
         btn_ref.pack(side="right")
 
         # Divider
-        tk.Frame(self._content_frame, bg=pal["divider"], height=1).pack(fill="x")
+        tk.Frame(self._content_frame, bg=pal["divider"], height=px(1)).pack(fill="x")
 
         # Table container
-        table = tk.Frame(self._content_frame, bg=pal["bg"], padx=12, pady=8)
+        table = tk.Frame(self._content_frame, bg=pal["bg"], padx=px(12), pady=px(8))
         table.pack(fill="both", expand=True)
 
         headers = [
@@ -551,7 +578,7 @@ class MiniHoverPanel:
                 fg=pal["muted"],
                 font=("Microsoft YaHei UI", 8),
                 anchor=anchor,
-            ).grid(row=0, column=col, sticky="ew", padx=pad, pady=(0, 5))
+            ).grid(row=0, column=col, sticky="ew", padx=tuple(px(v) for v in pad), pady=(0, px(5)))
 
         rows = _build_rows(snap)
         for idx, r in enumerate(rows, start=1):
@@ -579,15 +606,16 @@ class MiniHoverPanel:
             ]
             for col, (txt, fg, fnt, anc, pad) in enumerate(cells):
                 if col in (1, 3):
-                    cell = tk.Frame(table, bg=row_bg, padx=2, pady=3)
-                    cell.grid(row=idx, column=col, sticky="ew", padx=pad)
+                    cell = tk.Frame(table, bg=row_bg, padx=px(2), pady=px(3))
+                    cell.grid(row=idx, column=col, sticky="ew", padx=tuple(px(v) for v in pad))
                     tk.Label(cell, text=txt, bg=row_bg, fg=fg, font=fnt, anchor="e").pack(fill="x")
-                    bar = tk.Canvas(cell, width=60, height=5, bg=row_bg, highlightthickness=0, bd=0)
+                    bar_width, bar_height = px(60), px(5)
+                    bar = tk.Canvas(cell, width=bar_width, height=bar_height, bg=row_bg, highlightthickness=0, bd=0)
                     bar.pack(anchor="e")
-                    bar.create_rectangle(0, 0, 60, 5, fill=pal["bar_track"], outline="")
+                    bar.create_rectangle(0, 0, bar_width, bar_height, fill=pal["bar_track"], outline="")
                     value = _remaining_bar(r["s5_bucket"] if col == 1 else r["wk_bucket"])
                     if value and value[0] > 0:
-                        bar.create_rectangle(0, 0, 60 * value[0] / 100, 5, fill=value[1], outline="")
+                        bar.create_rectangle(0, 0, bar_width * value[0] / 100, bar_height, fill=value[1], outline="")
                     continue
                 tk.Label(
                     table,
@@ -596,10 +624,10 @@ class MiniHoverPanel:
                     fg=fg,
                     font=fnt,
                     anchor=anc,
-                    pady=4,
-                    padx=3 if col == 0 else 2,
-                ).grid(row=idx, column=col, sticky="ew", padx=pad)
+                    pady=px(4),
+                    padx=px(3 if col == 0 else 2),
+                ).grid(row=idx, column=col, sticky="ew", padx=tuple(px(v) for v in pad))
         if any(str(row.get("credit_expiry", "")).endswith("*") for row in rows):
             tk.Label(table, text="* 仅为已知券中最早到期时间，部分有效期未知", bg=pal["bg"],
                      fg=pal["muted"], font=("Microsoft YaHei UI", 8), anchor="w").grid(
-                         row=len(rows) + 1, column=0, columnspan=6, sticky="w", pady=(5, 0))
+                         row=len(rows) + 1, column=0, columnspan=6, sticky="w", pady=(px(5), 0))
