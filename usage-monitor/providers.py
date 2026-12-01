@@ -25,6 +25,7 @@ DEFAULT_CODEX_AUTH = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex
 ANTIGRAVITY_CRED_TARGET = "LegacyGeneric:target=gemini:antigravity"
 ANTIGRAVITY_FALLBACK_VERSION = "2.36.0"
 CODEX_UA = "codex-cli"
+AGY_MISSING_HINT = "未检测到 agy CLI（仅安装 Antigravity 桌面端不够），请先在 PowerShell 执行 `irm https://antigravity.google/cli/install.ps1 | iex` 安装 agy，再运行 `agy` 登录。"
 
 
 def _detect_antigravity_version() -> str:
@@ -420,12 +421,16 @@ def fetch_antigravity() -> dict[str, Any]:
     try:
         cred = _read_antigravity_credential()
     except Exception as exc:
-        return {"ok": False, "error": str(exc), "fetched_at": int(time.time())}
+        hint = f" {AGY_MISSING_HINT}" if find_agy_executable() is None else " 请运行 agy 登录。"
+        return {"ok": False, "error": str(exc) + hint, "fetched_at": int(time.time())}
 
     token_obj = cred.get("token") if isinstance(cred.get("token"), dict) else cred
     access_token = token_obj.get("access_token")
     expiry_epoch = _parse_iso_to_epoch(token_obj.get("expiry"))
     email = cred.get("id_token_email")
+
+    if (not access_token or (expiry_epoch is not None and expiry_epoch <= time.time())) and find_agy_executable() is None:
+        return {"ok": False, "error": AGY_MISSING_HINT, "fetched_at": int(time.time())}
 
     if not access_token or (expiry_epoch is not None and expiry_epoch - time.time() < 120):
         if _refresh_antigravity_via_agy():
@@ -454,7 +459,7 @@ def fetch_antigravity() -> dict[str, Any]:
                 return _fetch_antigravity_once(token_obj.get("access_token", ""), cred.get("id_token_email"))
             except Exception as retry_exc:
                 return {"ok": False, "error": f"重试仍失败: {retry_exc}", "fetched_at": int(time.time())}
-        hint = "请在本机运行 agy 并登录，然后刷新；确认使用与 Antigravity 相同的 Windows 用户。" if err.code in (401, 403) else "请检查网络或稍后重试。"
+        hint = (AGY_MISSING_HINT if find_agy_executable() is None else "请在本机运行 agy 并登录，然后刷新；确认使用与 Antigravity 相同的 Windows 用户。") if err.code in (401, 403) else "请检查网络或稍后重试。"
         return {"ok": False, "error": f"Antigravity HTTP {err.code}。{hint}", "fetched_at": int(time.time())}
     except Exception as exc:
         return {"ok": False, "error": str(exc), "fetched_at": int(time.time())}

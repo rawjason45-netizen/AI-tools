@@ -913,6 +913,7 @@
           title: ag.third_party_5h && ag.third_party_5h.source === "models_fallback" ? "Claude + GPT · 模型配额" : "Claude + GPT · 5小时会话",
           sub: ag.third_party_5h && ag.third_party_5h.source === "models_fallback" ? "来自模型实时配额" : "订阅配额池",
           bucket: ag.third_party_5h,
+          noTimerHint: "未使用，计时未开始",
           highlight: false,
           emptyHint: "暂无数据",
         },
@@ -920,6 +921,7 @@
           title: "Claude + GPT · 周限额",
           sub: "7 天滚动额度",
           bucket: ag.third_party_weekly,
+          noTimerHint: "未使用，计时未开始",
           highlight: false,
           emptyHint: "暂无数据",
         },
@@ -943,7 +945,7 @@
               <div class="progress-fill" style="width:${w}%; background:${barColor(b)};"></div>
             </div>
             <div class="tile-footer">
-              <span data-reset-countdown="${b && b.reset_at ? b.reset_at : ""}">${b ? formatCountdown(b.reset_at) : escapeHtml(t.emptyHint || "暂无数据")}</span>
+              <span data-reset-countdown="${b && b.reset_at ? b.reset_at : ""}">${b ? (!b.reset_at && t.noTimerHint ? escapeHtml(t.noTimerHint) : formatCountdown(b.reset_at)) : escapeHtml(t.emptyHint || "暂无数据")}</span>
               <span>${b && b.reset_at ? formatResetClock(b.reset_at) : (b ? modeHint : "--")}</span>
             </div>
           </article>

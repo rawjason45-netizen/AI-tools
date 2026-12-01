@@ -2,13 +2,20 @@
 
 Windows 本地托盘工具，显示当前用户的 Codex 工作空间及 Google Antigravity 配额、重置时间。它是第三方工具，不隶属于 OpenAI 或 Google。
 
-当前版本：**v0.1.4**。运行版本可在完整面板和极简面板标题中查看；修改版本时以 `version.py` 为准，并同步更新此处。
+当前版本：**v0.1.5**。运行版本可在完整面板和极简面板标题中查看；修改版本时以 `version.py` 为准，并同步更新此处。
 
 ## 在另一台电脑上安装（也适用于让 Codex 协助部署）
 
 1. 使用 Windows 10/11，安装 Python 3.10 或更新版本，并确保 Python Launcher `py` 或 `python` 命令可用。安装具有 Tk 支持的 Python（托盘小窗口使用 Tk）。
 2. 下载或克隆本仓库，进入 `usage-monitor` 文件夹，双击 `安装依赖.bat`；它在项目内创建 `.venv` 并安装 Flask 和 Pillow（会尝试 `py -3` 或 PATH 中的 `python`）。也可在 PowerShell 中执行 `py -3 -m venv .venv`，然后运行 `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`。
-3. 在**同一 Windows 用户**下安装并登录 Codex 和 Google Antigravity。Antigravity 用量需要该用户的 Google 登录凭据：按 [Google 官方 CLI 文档](https://antigravity.google/docs/cli-getting-started)安装 `agy`，运行 `agy` 并完成登录。应用会从 Windows 凭据管理器读取 `LegacyGeneric:target=gemini:antigravity`，不会从本仓库获取任何人的凭据。
+3. 在**同一 Windows 用户**下安装并登录 Codex 和 Google Antigravity。仅安装 Antigravity 桌面应用不足以让本监控器自动刷新令牌，需要安装 `agy` CLI 并使用同一个 Windows 用户。按 [Google 官方入门文档](https://antigravity.google/docs/getting-started)在 PowerShell 执行：
+
+   ```powershell
+   irm https://antigravity.google/cli/install.ps1 | iex
+   agy models
+   ```
+
+   如果尚未登录，运行 `agy` 并完成 Google 登录，再运行 `agy models` 验证。安装后若当前终端找不到 `agy`，请重新打开 PowerShell，或使用 `$env:LOCALAPPDATA\agy\bin\agy.exe` 的完整路径。监控器从当前 Windows 用户的凭据管理器读取 `LegacyGeneric:target=gemini:antigravity`，不会从本仓库获取任何人的凭据。
 4. 双击 `启动用量监控.vbs`，在托盘中打开仪表盘。也可在项目目录运行 `.\.venv\Scripts\python.exe tray_app.py` 查看启动错误。服务只监听 `http://127.0.0.1:18429`，浏览器和服务须运行在同一台电脑上。
 5. Codex 工作空间通过默认 `~/.codex/auth.json` 和应用内绑定的工作空间识别。如需绑定其他工作空间，使用界面的绑定按钮并在浏览器完成登录。
 

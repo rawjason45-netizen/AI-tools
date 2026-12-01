@@ -9,6 +9,42 @@ import server
 
 
 class AntigravityFallbackTests(unittest.TestCase):
+    def test_missing_credential_and_cli_gives_install_instructions(self):
+        with patch.object(providers, '_read_antigravity_credential', side_effect=RuntimeError('no credential')), \
+             patch.object(providers, 'find_agy_executable', return_value=None):
+            result = providers.fetch_antigravity()
+        self.assertFalse(result['ok'])
+        self.assertIn('未检测到 agy CLI', result['error'])
+        self.assertIn('https://antigravity.google/cli/install.ps1', result['error'])
+
+    def test_expired_credential_and_missing_cli_gives_install_instructions(self):
+        with patch.object(providers, '_read_antigravity_credential', return_value={'access_token': 'dummy', 'expiry': '2020-01-01T00:00:00Z'}), \
+             patch.object(providers, 'find_agy_executable', return_value=None), \
+             patch.object(providers, '_fetch_antigravity_once') as fetch:
+            result = providers.fetch_antigravity()
+        self.assertIn('未检测到 agy CLI', result['error'])
+        fetch.assert_not_called()
+
+    def test_401_and_403_without_cli_give_install_instructions(self):
+        for status in (401, 403):
+            with self.subTest(status=status), \
+                 patch.object(providers, '_read_antigravity_credential', return_value={'access_token': 'dummy'}), \
+                 patch.object(providers, 'find_agy_executable', return_value=None), \
+                 patch.object(providers, '_refresh_antigravity_via_agy', return_value=False), \
+                 patch.object(providers, '_fetch_antigravity_once', side_effect=urllib.error.HTTPError('https://example.test', status, 'Error', None, None)):
+                result = providers.fetch_antigravity()
+            self.assertIn('未检测到 agy CLI', result['error'])
+            self.assertIn(f'HTTP {status}', result['error'])
+
+    def test_401_with_cli_suggests_login_instead_of_installation(self):
+        with patch.object(providers, '_read_antigravity_credential', return_value={'access_token': 'dummy'}), \
+             patch.object(providers, 'find_agy_executable', return_value='agy.exe'), \
+             patch.object(providers, '_refresh_antigravity_via_agy', return_value=False), \
+             patch.object(providers, '_fetch_antigravity_once', side_effect=urllib.error.HTTPError('https://example.test', 401, 'Error', None, None)):
+            result = providers.fetch_antigravity()
+        self.assertIn('运行 agy 并登录', result['error'])
+        self.assertNotIn('未检测到 agy CLI', result['error'])
+
     def test_summary_unavailable_uses_model_quota(self):
         def fake(url, headers, body=None, timeout=15):
             if url.endswith('loadCodeAssist'):
@@ -121,6 +157,13 @@ class CreditsAndRecommendationsTests(unittest.TestCase):
 
 
 class MiniPanelTests(unittest.TestCase):
+    def test_antigravity_missing_reset_timer_and_missing_bucket(self):
+        import mini_popup
+        snapshot = {'antigravity': {'ok': True, 'third_party_5h': {'remaining_percent': 100, 'used_percent': 0, 'reset_at': None}}, 'codex': {}}
+        row = mini_popup._build_rows(snapshot)[1]
+        self.assertEqual(row['s5_reset'], '计时未开始')
+        self.assertEqual(row['wk_reset'], '--')
+
     def test_position_avoids_icon_on_secondary_monitor(self):
         import mini_popup
         x, y = mini_popup._panel_position(-100, 740, 600, 300, (-1920, 0, 0, 720))

@@ -130,11 +130,11 @@ def _panel_position(x: int, y: int, width: int, height: int,
     return px, py
 
 
-def _format_reset_short(reset_epoch: int | None, has_bucket: bool, empty_label: str = "--") -> str:
+def _format_reset_short(reset_epoch: int | None, has_bucket: bool, empty_label: str = "--", no_timer_label: str = "未计时") -> str:
     if not has_bucket:
         return empty_label
     if not reset_epoch:
-        return "未计时"
+        return no_timer_label
     now = datetime.now()
     dt = datetime.fromtimestamp(reset_epoch)
     diff = reset_epoch - int(time.time())
@@ -206,10 +206,10 @@ def _build_rows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
                 "name": "Antigravity · C+G" + (" (模型)" if t5 and t5.get("source") == "models_fallback" else ""),
                 "is_gemini": False,
                 "s5_pct": _format_pct(t5, show_used),
-                "s5_reset": _format_reset_short(t5.get("reset_at") if t5 else None, t5 is not None),
+                "s5_reset": _format_reset_short(t5.get("reset_at") if t5 else None, t5 is not None, no_timer_label="计时未开始"),
                 "s5_bucket": t5,
                 "wk_pct": _format_pct(tw, show_used),
-                "wk_reset": _format_reset_short(tw.get("reset_at") if tw else None, tw is not None),
+                "wk_reset": _format_reset_short(tw.get("reset_at") if tw else None, tw is not None, no_timer_label="计时未开始"),
                 "wk_bucket": tw,
             }
         )
