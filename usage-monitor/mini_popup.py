@@ -470,8 +470,6 @@ class MiniHoverPanel:
         settings = snap.get("settings") or {}
         theme_name = "light" if settings.get("theme") == "light" else "dark"
         pal = THEMES[theme_name]
-        show_used = bool(settings.get("show_used_percent", False))
-        mode_tag = "已用" if show_used else "剩余"
 
         self.root.configure(bg=pal["border"])
         self._outer.configure(bg=pal["border"], bd=1)
@@ -488,7 +486,7 @@ class MiniHoverPanel:
         ts_str = datetime.fromtimestamp(updated_at).strftime("%Y-%m-%d %H:%M:%S") if updated_at else "加载中…"
         title_lbl = tk.Label(
             header,
-            text=f"AI 用量速览 v{VERSION}（数字：{mode_tag}；条：剩余）",
+            text=f"AI 用量速览 v{VERSION}",
             bg=pal["header_bg"],
             fg=pal["text"],
             font=("Microsoft YaHei UI", 9, "bold"),
