@@ -53,6 +53,13 @@ class MonitorState:
         snap["codex"] = codex
         return snap
 
+    def update_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
+        updated = providers.save_settings(updates)
+        with self._lock:
+            if self._data is not None:
+                self._data["settings"] = updated
+        return updated
+
     def refresh_now(self, wait_if_busy: bool = True) -> dict[str, Any]:
         with self._cond:
             if self._refreshing:
@@ -166,10 +173,7 @@ def create_app(state: MonitorState) -> Flask:
     @app.route("/api/settings", methods=["POST"])
     def api_settings():
         payload = request.get_json(silent=True) or {}
-        updated = providers.save_settings(payload)
-        with state._lock:
-            if state._data is not None:
-                state._data["settings"] = updated
+        updated = state.update_settings(payload)
         return jsonify({"ok": True, "settings": updated})
 
     @app.route("/api/autostart", methods=["POST"])

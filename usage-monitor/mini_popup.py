@@ -74,6 +74,7 @@ THEMES = {
 THEMES["navy"] = {**THEMES["dark"], "bg": "#101d30", "header_bg": "#172b45", "row_alt": "#16263b", "border": "#34516e", "divider": "#29435e", "btn_bg": "#274360", "btn_hover": "#365878"}
 THEMES["forest"] = {**THEMES["dark"], "bg": "#14231e", "header_bg": "#1d342b", "row_alt": "#192d25", "border": "#3b5b4c", "divider": "#304b3e", "btn_bg": "#29463a", "btn_hover": "#385d4d"}
 THEMES["sepia"] = {**THEMES["light"], "bg": "#f7f0e3", "header_bg": "#ebe0cd", "row_alt": "#efe6d6", "border": "#c8b69d", "divider": "#ded1bc", "bar_track": "#d5c9b7", "btn_bg": "#e4d5bd", "btn_hover": "#d9c7a8"}
+THEME_NAMES = {"dark": "深色", "light": "浅色", "navy": "海军蓝", "forest": "森林绿", "sepia": "暖米色"}
 
 
 def enable_dpi_awareness() -> None:
@@ -184,10 +185,18 @@ def _remaining_bar(bucket: dict[str, Any] | None) -> tuple[float, str] | None:
     if not bucket or bucket.get("remaining_percent") is None:
         return None
     pct = max(0.0, min(100.0, float(bucket["remaining_percent"])))
-    red, amber, green = (139, 30, 36), (154, 105, 21), (23, 93, 53)
+    red, amber, green = (164, 43, 45), (174, 123, 32), (31, 114, 64)
     start, end, fraction = (red, amber, pct / 50) if pct <= 50 else (amber, green, (pct - 50) / 50)
     rgb = [int(a + (b - a) * fraction + 0.5) for a, b in zip(start, end)]
     return pct, "#" + "".join(f"{channel:02x}" for channel in rgb)
+
+
+def _display_bar(bucket: dict[str, Any] | None, show_used: bool) -> tuple[float, str] | None:
+    remaining = _remaining_bar(bucket)
+    if remaining is None:
+        return None
+    pct, color = remaining
+    return (100 - pct if show_used else pct), color
 
 
 def _build_rows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
@@ -334,11 +343,15 @@ class MiniHoverPanel:
         on_open_full: Callable[[], None],
         on_refresh: Callable[[], None],
         on_context_menu: Callable[[], None],
+        on_theme_change: Callable[[str], Any],
+        on_mode_change: Callable[[bool], Any],
     ) -> None:
         self._get_snapshot = get_snapshot
         self._on_open_full = on_open_full
         self._on_refresh = on_refresh
         self._on_context_menu = on_context_menu
+        self._on_theme_change = on_theme_change
+        self._on_mode_change = on_mode_change
         self._queue: queue.Queue[tuple[str, Any]] = queue.Queue()
 
         self._visible = False
@@ -549,6 +562,22 @@ class MiniHoverPanel:
         btn_ref = _make_btn(header, "刷新", self._on_refresh)
         btn_ref.pack(side="right")
 
+        def _next_theme() -> None:
+            options = list(THEME_NAMES)
+            next_theme = options[(options.index(theme_name) + 1) % len(options)]
+            self._on_theme_change(next_theme)
+            self._show_at(*self._anchor_pos)
+
+        btn_theme = _make_btn(header, f"主题：{THEME_NAMES[theme_name]} ↻", _next_theme)
+        btn_theme.pack(side="right", padx=(0, px(6)))
+
+        def _toggle_mode() -> None:
+            self._on_mode_change(not bool(settings.get("show_used_percent")))
+            self._show_at(*self._anchor_pos)
+
+        btn_mode = _make_btn(header, "显示：已用 ↻" if settings.get("show_used_percent") else "显示：剩余 ↻", _toggle_mode)
+        btn_mode.pack(side="right", padx=(0, px(6)))
+
         # Divider
         tk.Frame(self._content_frame, bg=pal["divider"], height=px(1)).pack(fill="x")
 
@@ -558,9 +587,9 @@ class MiniHoverPanel:
 
         headers = [
             ("账号 / 空间", "w", 0, (0, 14)),
-            ("5h/模型", "e", 1, (0, 6)),
+            ("5h/模型·已用" if settings.get("show_used_percent") else "5h/模型·剩余", "e", 1, (0, 6)),
             ("重置", "w", 2, (0, 16)),
-            ("周限额", "e", 3, (0, 6)),
+            ("周限额·已用" if settings.get("show_used_percent") else "周限额·剩余", "e", 3, (0, 6)),
             ("周重置", "w", 4, (0, 0)),
             ("最近券到期", "w", 5, (12, 0)),
         ]
@@ -602,8 +631,8 @@ class MiniHoverPanel:
                 if col in (1, 3):
                     cell = tk.Frame(table, bg=row_bg, padx=px(2), pady=px(3))
                     cell.grid(row=idx, column=col, sticky="ew", padx=tuple(px(v) for v in pad))
-                    value = _remaining_bar(r["s5_bucket"] if col == 1 else r["wk_bucket"])
-                    tk.Label(cell, text=txt, bg="#f4f4ea" if value else row_bg, fg=fg, font=fnt, anchor="e").pack(fill="x")
+                    value = _display_bar(r["s5_bucket"] if col == 1 else r["wk_bucket"], bool(settings.get("show_used_percent")))
+                    tk.Label(cell, text=txt, bg=row_bg, fg=fg, font=fnt, anchor="e").pack(fill="x")
                     bar_width, bar_height = px(60), px(5)
                     bar = tk.Canvas(cell, width=bar_width, height=bar_height, bg=row_bg, highlightthickness=0, bd=0)
                     bar.pack(anchor="e")

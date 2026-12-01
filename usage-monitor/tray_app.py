@@ -460,6 +460,8 @@ class TrayApplication:
             on_open_full=lambda: threading.Thread(target=open_dashboard_window, daemon=True).start(),
             on_refresh=lambda: threading.Thread(target=self.state.refresh_now, daemon=True).start(),
             on_context_menu=lambda: user32.PostMessageW(self.hwnd, WM_COMMAND, ID_CONTEXT_MENU, 0) if self.hwnd else None,
+            on_theme_change=lambda theme: self.state.update_settings({"theme": theme}),
+            on_mode_change=lambda show_used: self.state.update_settings({"show_used_percent": show_used}),
         )
 
         threading.Thread(target=self._run_tray_thread, daemon=True, name="win32-tray").start()

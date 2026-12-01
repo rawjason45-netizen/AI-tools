@@ -1,3 +1,3 @@
 """The single source of the user-visible application version."""
 
-VERSION = "0.1.7"
+VERSION = "0.1.8"

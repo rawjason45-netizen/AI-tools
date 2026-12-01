@@ -406,7 +406,7 @@
     .tile-value.danger { color: var(--danger); }
     .tile-value.muted { color: var(--text-muted); }
     .quota-number {
-      background: #f4f4ea;
+      background: transparent;
       border-radius: 5px;
       padding: 0 4px;
     }
@@ -693,7 +693,7 @@
           <button id="modeRemaining" class="active" type="button">剩余 %</button>
           <button id="modeUsed" type="button">已用 %</button>
         </div>
-        <span class="tile-sub">颜色条：剩余额度</span>
+        <span id="barModeLabel" class="tile-sub">颜色条：剩余额度</span>
 
         <button id="autostartBtn" class="btn btn-toggle" type="button" title="开机自动在托盘启动">
           开机自启：关
@@ -854,14 +854,15 @@
 
     function barWidth(bucket) {
       if (!bucket || bucket.remaining_percent == null) return 0;
-      return Math.max(0, Math.min(100, Number(bucket.remaining_percent)));
+      const remaining = Math.max(0, Math.min(100, Number(bucket.remaining_percent)));
+      return state.showUsed ? 100 - remaining : remaining;
     }
 
     function barColor(bucket) {
       if (!bucket || bucket.remaining_percent == null) return "transparent";
-      const pct = barWidth(bucket);
-      const start = pct <= 50 ? [139, 30, 36] : [154, 105, 21];
-      const end = pct <= 50 ? [154, 105, 21] : [23, 93, 53];
+      const pct = Math.max(0, Math.min(100, Number(bucket.remaining_percent)));
+      const start = pct <= 50 ? [164, 43, 45] : [174, 123, 32];
+      const end = pct <= 50 ? [174, 123, 32] : [31, 114, 64];
       const t = pct <= 50 ? pct / 50 : (pct - 50) / 50;
       return `rgb(${start.map((v, i) => Math.round(v + (end[i] - v) * t)).join(",")})`;
     }
@@ -976,7 +977,7 @@
               </div>
               <div class="tile-value ${tone} ${b && b.remaining_percent != null ? "quota-number" : ""}" ${b && b.remaining_percent != null ? `style="color:${barColor(b)}"` : ""}>${formatPct(b)}</div>
             </div>
-            <div class="progress-track" role="progressbar" aria-label="剩余额度" ${b && b.remaining_percent != null ? `aria-valuenow="${Math.round(w)}"` : 'aria-valuetext="未知"'} aria-valuemin="0" aria-valuemax="100" title="颜色条表示剩余额度">
+            <div class="progress-track" role="progressbar" aria-label="${state.showUsed ? "已用额度" : "剩余额度"}" ${b && b.remaining_percent != null ? `aria-valuenow="${Math.round(w)}"` : 'aria-valuetext="未知"'} aria-valuemin="0" aria-valuemax="100" title="颜色条表示${state.showUsed ? "已用" : "剩余"}额度">
               <div class="progress-fill" style="width:${w}%; background:${barColor(b)};"></div>
             </div>
             <div class="tile-footer">
@@ -1105,7 +1106,7 @@
                   <span class="metric-name">5 小时会话限额</span>
                   <span class="metric-num ${t5} ${s5 && s5.remaining_percent != null ? "quota-number" : ""}" ${s5 && s5.remaining_percent != null ? `style="color:${barColor(s5)}"` : ""}>${formatPct(s5)}</span>
                 </div>
-                <div class="progress-track" role="progressbar" aria-label="剩余 5 小时额度" ${s5 && s5.remaining_percent != null ? `aria-valuenow="${Math.round(barWidth(s5))}"` : 'aria-valuetext="未知"'} aria-valuemin="0" aria-valuemax="100" title="颜色条表示剩余额度">
+                <div class="progress-track" role="progressbar" aria-label="${state.showUsed ? "已用" : "剩余"} 5 小时额度" ${s5 && s5.remaining_percent != null ? `aria-valuenow="${Math.round(barWidth(s5))}"` : 'aria-valuetext="未知"'} aria-valuemin="0" aria-valuemax="100" title="颜色条表示${state.showUsed ? "已用" : "剩余"}额度">
                   <div class="progress-fill" style="width:${barWidth(s5)}%; background:${barColor(s5)};"></div>
                 </div>
                 <div class="metric-reset">
@@ -1119,7 +1120,7 @@
                   <span class="metric-name">周限额（7天）</span>
                   <span class="metric-num ${tw} ${wk && wk.remaining_percent != null ? "quota-number" : ""}" ${wk && wk.remaining_percent != null ? `style="color:${barColor(wk)}"` : ""}>${formatPct(wk)}</span>
                 </div>
-                <div class="progress-track" role="progressbar" aria-label="剩余每周额度" ${wk && wk.remaining_percent != null ? `aria-valuenow="${Math.round(barWidth(wk))}"` : 'aria-valuetext="未知"'} aria-valuemin="0" aria-valuemax="100" title="颜色条表示剩余额度">
+                <div class="progress-track" role="progressbar" aria-label="${state.showUsed ? "已用" : "剩余"}每周额度" ${wk && wk.remaining_percent != null ? `aria-valuenow="${Math.round(barWidth(wk))}"` : 'aria-valuetext="未知"'} aria-valuemin="0" aria-valuemax="100" title="颜色条表示${state.showUsed ? "已用" : "剩余"}额度">
                   <div class="progress-fill" style="width:${barWidth(wk)}%; background:${barColor(wk)};"></div>
                 </div>
                 <div class="metric-reset">
@@ -1191,6 +1192,7 @@
 
       $("modeRemaining").classList.toggle("active", !state.showUsed);
       $("modeUsed").classList.toggle("active", state.showUsed);
+      $("barModeLabel").textContent = `颜色条：${state.showUsed ? "已用" : "剩余"}额度`;
       $("showPersonalChk").checked = state.showPersonal;
 
       renderBindBanner(snap.bind_status);
@@ -1207,6 +1209,12 @@
           state.showUsed = Boolean(snap.settings.show_used_percent);
           state.showPersonal = Boolean(snap.settings.show_personal_workspace);
           applyTheme(snap.settings.theme || "dark");
+        }
+        if (!syncSettings && snap.settings?.theme && snap.settings.theme !== state.theme) {
+          applyTheme(snap.settings.theme);
+        }
+        if (!syncSettings && snap.settings) {
+          state.showUsed = Boolean(snap.settings.show_used_percent);
         }
         renderAll();
         if (snap.bind_status && snap.bind_status.state === "running") {

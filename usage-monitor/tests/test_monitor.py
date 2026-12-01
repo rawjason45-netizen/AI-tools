@@ -90,6 +90,16 @@ class LocalSecurityTests(unittest.TestCase):
             self.assertEqual(response.json['settings']['theme'], 'forest')
             self.assertEqual(providers.load_settings()['theme'], 'forest')
 
+    def test_mini_panel_settings_are_shared_with_status(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp, patch.object(providers, 'SETTINGS_PATH', Path(tmp) / 'settings.json'):
+            state = server.MonitorState()
+            state.update_settings({'theme': 'navy', 'show_used_percent': True})
+            settings = state.get_snapshot()['settings']
+            self.assertEqual(settings['theme'], 'navy')
+            self.assertTrue(settings['show_used_percent'])
+
     def test_cross_origin_and_rebinding_rejected(self):
         with patch.object(server.autostart, 'set_autostart') as change:
             res = self.client.post('/api/autostart', base_url=self.base,
@@ -241,10 +251,20 @@ class MiniPanelTests(unittest.TestCase):
         import mini_popup
         self.assertIsNone(mini_popup._remaining_bar(None))
         self.assertIsNone(mini_popup._remaining_bar({'remaining_percent': None}))
-        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 0}), (0, '#8b1e24'))
-        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 50}), (50, '#9a6915'))
-        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 100}), (100, '#175d35'))
+        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 0}), (0, '#a42b2d'))
+        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 50}), (50, '#ae7b20'))
+        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 100}), (100, '#1f7240'))
         self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 120})[0], 100)
+
+    def test_used_and_remaining_bars_have_opposite_lengths(self):
+        import mini_popup
+        bucket = {'remaining_percent': 80}
+        remaining = mini_popup._display_bar(bucket, False)
+        used = mini_popup._display_bar(bucket, True)
+        self.assertEqual(remaining[0], 80)
+        self.assertEqual(used[0], 20)
+        self.assertEqual(remaining[1], used[1])
+        self.assertIsNone(mini_popup._display_bar(None, True))
 
     def test_all_themes_have_complete_mini_panel_palettes(self):
         import mini_popup
