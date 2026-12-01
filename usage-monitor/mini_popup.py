@@ -348,7 +348,6 @@ class MiniHoverPanel:
         self._content_frame.pack(fill="both", expand=True)
 
         self.root.after(40, self._poll_queue)
-        self.root.after(150, self._watch_pointer)
 
     def _apply_noactivate_style(self) -> None:
         try:
@@ -371,6 +370,9 @@ class MiniHoverPanel:
 
     def notify_toggle(self, x: int, y: int) -> None:
         self._queue.put(("toggle", (x, y)))
+
+    def notify_mouse_down(self, x: int, y: int) -> None:
+        self._queue.put(("mouse_down", (x, y)))
 
     def notify_hide(self) -> None:
         self._queue.put(("hide", None))
@@ -407,6 +409,14 @@ class MiniHoverPanel:
                 elif event == "hide":
                     self._cancel_pending_show()
                     self._hide_now()
+                elif event == "mouse_down" and self._visible:
+                    x, y = payload
+                    left, top = self.root.winfo_rootx(), self.root.winfo_rooty()
+                    inside = left <= x < left + self.root.winfo_width() and top <= y < top + self.root.winfo_height()
+                    ax, ay = self._anchor_pos
+                    on_tray_icon = abs(x - ax) <= 12 and abs(y - ay) <= 12
+                    if not inside and not on_tray_icon:
+                        self._hide_now()
                 elif event == "refresh_view":
                     if self._visible:
                         self._render()
@@ -454,26 +464,6 @@ class MiniHoverPanel:
             self.root.withdraw()
             self._visible = False
             self._leave_since = None
-
-    def _watch_pointer(self) -> None:
-        if self._visible:
-            cx, cy = _get_cursor_pos()
-            rx = self.root.winfo_rootx()
-            ry = self.root.winfo_rooty()
-            rw = self.root.winfo_width()
-            rh = self.root.winfo_height()
-            in_panel = (rx - 14 <= cx <= rx + rw + 14) and (ry - 14 <= cy <= ry + rh + 24)
-            ax, ay = self._anchor_pos
-            near_icon = (abs(cx - ax) <= 34 and abs(cy - ay) <= 34)
-            if in_panel or near_icon:
-                self._leave_since = None
-            else:
-                now = time.time()
-                if self._leave_since is None:
-                    self._leave_since = now
-                elif now - self._leave_since >= 0.35:
-                    self._hide_now()
-        self.root.after(120, self._watch_pointer)
 
     def _render(self) -> None:
         snap = self._get_snapshot()

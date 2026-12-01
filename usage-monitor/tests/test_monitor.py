@@ -150,6 +150,28 @@ class MiniPanelTests(unittest.TestCase):
         panel._poll_queue()
         panel._hide_now.assert_called_once()
 
+    def test_outside_mouse_click_hides_but_inside_click_does_not(self):
+        import queue
+        from unittest.mock import Mock
+        import mini_popup
+        panel = mini_popup.MiniHoverPanel.__new__(mini_popup.MiniHoverPanel)
+        panel._queue = queue.Queue()
+        panel._visible = True
+        panel._anchor_pos = (50, 300)
+        panel.root = Mock()
+        panel.root.winfo_rootx.return_value = 100
+        panel.root.winfo_rooty.return_value = 100
+        panel.root.winfo_width.return_value = 200
+        panel.root.winfo_height.return_value = 100
+        panel._hide_now = Mock()
+        panel.notify_mouse_down(150, 150)
+        panel.notify_mouse_down(50, 300)
+        panel._poll_queue()
+        panel._hide_now.assert_not_called()
+        panel.notify_mouse_down(400, 400)
+        panel._poll_queue()
+        panel._hide_now.assert_called_once()
+
     def test_remaining_bar_uses_red_to_green_and_preserves_unknown(self):
         import mini_popup
         self.assertIsNone(mini_popup._remaining_bar(None))

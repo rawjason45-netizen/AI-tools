@@ -70,6 +70,13 @@ shell32 = ctypes.WinDLL("shell32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
+HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wt.WPARAM, wt.LPARAM)
+user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wt.HINSTANCE, wt.DWORD]
+user32.SetWindowsHookExW.restype = wt.HANDLE
+user32.CallNextHookEx.argtypes = [wt.HANDLE, ctypes.c_int, wt.WPARAM, wt.LPARAM]
+user32.CallNextHookEx.restype = ctypes.c_ssize_t
+user32.UnhookWindowsHookEx.argtypes = [wt.HANDLE]
+user32.UnhookWindowsHookEx.restype = wt.BOOL
 
 user32.DefWindowProcW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
 user32.DefWindowProcW.restype = ctypes.c_ssize_t
@@ -425,10 +432,24 @@ class TrayApplication:
         tray_wnd = user32.FindWindowW("Shell_TrayWnd", None)
         _log(f"Startup: hwnd={self.hwnd}, hicon={self.hicon}, tray_wnd={tray_wnd}, cbSize={self.nid.cbSize}, NIM_ADD={ok}, err={err}")
 
-        msg = wt.MSG()
-        while user32.GetMessageW(ctypes.byref(msg), 0, 0, 0) > 0:
-            user32.TranslateMessage(ctypes.byref(msg))
-            user32.DispatchMessageW(ctypes.byref(msg))
+        def mouse_hook(code: int, event: int, data: int) -> int:
+            if code >= 0 and event in (0x0201, 0x0204, 0x0207, 0x020B) and self.mini_panel:
+                point = ctypes.cast(data, ctypes.POINTER(wt.POINT)).contents
+                self.mini_panel.notify_mouse_down(point.x, point.y)
+            return user32.CallNextHookEx(None, code, event, data)
+
+        hook_callback = HOOKPROC(mouse_hook)
+        hook = user32.SetWindowsHookExW(14, hook_callback, hinstance, 0)  # WH_MOUSE_LL
+        if not hook:
+            _log(f"Mouse hook installation failed: {ctypes.get_last_error()}")
+        try:
+            msg = wt.MSG()
+            while user32.GetMessageW(ctypes.byref(msg), 0, 0, 0) > 0:
+                user32.TranslateMessage(ctypes.byref(msg))
+                user32.DispatchMessageW(ctypes.byref(msg))
+        finally:
+            if hook:
+                user32.UnhookWindowsHookEx(hook)
 
     def run(self) -> None:
         server.start_server_thread(self.state)
