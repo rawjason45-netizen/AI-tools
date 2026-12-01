@@ -77,7 +77,18 @@ THEMES["sepia"] = {**THEMES["light"], "bg": "#f7f0e3", "header_bg": "#ebe0cd", "
 THEMES["violet"] = {**THEMES["dark"], "bg": "#241b34", "header_bg": "#342645", "row_alt": "#2c223b", "border": "#665377", "divider": "#4e3c60", "btn_bg": "#4a385e", "btn_hover": "#5d4972"}
 THEMES["rose"] = {**THEMES["light"], "bg": "#fbebed", "header_bg": "#f5d9dc", "row_alt": "#f8e3e6", "border": "#d3adb3", "divider": "#e7cbd0", "bar_track": "#e5c5cb", "btn_bg": "#efd0d4", "btn_hover": "#e5bfc6"}
 THEMES["slate"] = {**THEMES["dark"], "bg": "#22272d", "header_bg": "#303741", "row_alt": "#292f37", "border": "#596574", "divider": "#424c59", "btn_bg": "#404b58", "btn_hover": "#526172"}
-THEME_NAMES = {"dark": "深色", "light": "浅色", "navy": "海军蓝", "forest": "森林绿", "sepia": "暖米色", "violet": "紫色", "rose": "玫瑰粉", "slate": "石板灰"}
+THEMES["burgundy"] = {**THEMES["dark"], "bg": "#332027", "header_bg": "#482b34", "row_alt": "#3b252d", "border": "#79525d", "divider": "#62434c", "btn_bg": "#62404b", "btn_hover": "#78515d"}
+THEMES["teal"] = {**THEMES["dark"], "bg": "#112d31", "header_bg": "#1a4146", "row_alt": "#18373b", "border": "#416a6e", "divider": "#31565a", "btn_bg": "#2b5156", "btn_hover": "#39666b"}
+THEMES["brown"] = {**THEMES["dark"], "bg": "#30271e", "header_bg": "#453729", "row_alt": "#392d23", "border": "#75624d", "divider": "#60503e", "btn_bg": "#5a4937", "btn_hover": "#725c45"}
+THEMES["blue_light"] = {**THEMES["light"], "bg": "#e7f0fc", "header_bg": "#d9e8fa", "row_alt": "#deebfb", "border": "#aec6e4"}
+THEMES["mint_light"] = {**THEMES["light"], "bg": "#e7f5eb", "header_bg": "#d7eedc", "row_alt": "#ddf1e2", "border": "#aed4b7"}
+THEMES["lavender_light"] = {**THEMES["light"], "bg": "#f0eafa", "header_bg": "#e6dcf6", "row_alt": "#ebe2f8", "border": "#c5b5de"}
+THEMES["neutral_light"] = {**THEMES["light"], "bg": "#eceff2", "header_bg": "#dfe4e9", "row_alt": "#e5e9ed", "border": "#b8c1ca"}
+THEMES["sky_light"] = {**THEMES["light"], "bg": "#e2f3f4", "header_bg": "#d1ebed", "row_alt": "#d9eff0", "border": "#aacfd2"}
+THEME_PAIRS = [("dark", "light"), ("navy", "blue_light"), ("forest", "mint_light"),
+               ("violet", "lavender_light"), ("slate", "neutral_light"),
+               ("burgundy", "rose"), ("teal", "sky_light"), ("brown", "sepia")]
+THEME_NAMES = {"dark": "深色", "light": "浅色", "navy": "海军蓝", "blue_light": "浅蓝", "forest": "森林绿", "mint_light": "浅绿", "violet": "紫色", "lavender_light": "浅紫", "slate": "石板灰", "neutral_light": "浅灰", "burgundy": "酒红", "rose": "玫瑰粉", "teal": "深青", "sky_light": "浅青", "brown": "深棕", "sepia": "暖米色"}
 
 
 def enable_dpi_awareness() -> None:
@@ -363,6 +374,9 @@ class MiniHoverPanel:
         self._pending_show_job: str | None = None
         self._leave_since: float | None = None
         self._theme_choices_open = False
+        self._theme_menu = None
+        self._theme_menu_rect = None
+        self._theme_menu_closed_at = 0.0
         self._dpi = 96
 
         enable_dpi_awareness()
@@ -447,10 +461,14 @@ class MiniHoverPanel:
                     x, y = payload
                     left, top = self.root.winfo_rootx(), self.root.winfo_rooty()
                     inside = left <= x < left + self.root.winfo_width() and top <= y < top + self.root.winfo_height()
+                    menu_rect = getattr(self, "_theme_menu_rect", None)
+                    menu_open = bool(getattr(self, "_theme_choices_open", False))
+                    recent_close = time.monotonic() - getattr(self, "_theme_menu_closed_at", 0.0) < 0.5
+                    inside_menu = bool(menu_rect and (menu_open or recent_close) and menu_rect[0] <= x < menu_rect[2] and menu_rect[1] <= y < menu_rect[3])
                     ax, ay = self._anchor_pos
                     tolerance = _scaled_px(12, getattr(self, "_dpi", 96))
                     on_tray_icon = abs(x - ax) <= tolerance and abs(y - ay) <= tolerance
-                    if not inside and not on_tray_icon:
+                    if not inside and not inside_menu and not on_tray_icon:
                         self._hide_now()
                 elif event == "refresh_view":
                     if self._visible:
@@ -498,10 +516,63 @@ class MiniHoverPanel:
 
     def _hide_now(self) -> None:
         if self._visible:
+            self._close_theme_menu()
             self.root.withdraw()
             self._visible = False
             self._leave_since = None
             self._theme_choices_open = False
+
+    def _close_theme_menu(self) -> None:
+        if self._theme_menu is not None:
+            self._theme_menu.destroy()
+            self._theme_menu = None
+            self._theme_menu_closed_at = time.monotonic()
+        self._theme_choices_open = False
+
+    def _open_theme_menu(self, button: tk.Widget, current: str, palette: dict[str, str]) -> None:
+        if self._theme_choices_open:
+            self._close_theme_menu()
+            return
+        px = lambda value: _scaled_px(value, self._dpi)
+        menu = tk.Toplevel(self.root)
+        menu.withdraw()
+        menu.overrideredirect(True)
+        menu.attributes("-topmost", True)
+        menu.configure(bg=palette["border"])
+        container = tk.Frame(menu, bg=palette["header_bg"], padx=px(6), pady=px(6))
+        container.pack(padx=px(1), pady=px(1))
+        for row, pair in enumerate(THEME_PAIRS):
+            for col, theme_id in enumerate(pair):
+                colors = THEMES[theme_id]
+                square = tk.Canvas(container, width=px(45), height=px(23), bg=palette["header_bg"],
+                                   highlightthickness=0, bd=0, cursor="hand2", takefocus=True)
+                square.grid(row=row, column=col, padx=px(3), pady=px(3))
+                square.create_rectangle(px(2), px(2), px(43), px(21), fill=colors["bg"],
+                                        outline=palette["text"] if theme_id == current else colors["border"],
+                                        width=px(3) if theme_id == current else px(1))
+                def choose(_event: Any, selected: str = theme_id) -> None:
+                    self._close_theme_menu()
+                    self._on_theme_change(selected)
+                    self._show_at(*self._anchor_pos)
+                square.bind("<Button-1>", choose)
+                square.bind("<Return>", choose)
+        menu.bind("<Escape>", lambda _event: self._close_theme_menu())
+        menu.update_idletasks()
+        w, h = menu.winfo_reqwidth(), menu.winfo_reqheight()
+        left, top, right, bottom = _get_work_area(*self._anchor_pos)
+        x = max(left, min(button.winfo_rootx(), right - w))
+        y = button.winfo_rooty() + button.winfo_height()
+        if y + h > bottom:
+            y = max(top, button.winfo_rooty() - h)
+        menu.geometry(f"{w}x{h}{x:+d}{y:+d}")
+        menu.deiconify()
+        menu.update_idletasks()
+        hwnd = menu.winfo_id()
+        parent = user32.GetParent(hwnd)
+        user32.SetWindowPos(parent or hwnd, wt.HWND(-1), x, y, 0, 0, 0x0001 | 0x0010)
+        menu.lift()
+        self._theme_menu, self._theme_choices_open = menu, True
+        self._theme_menu_rect = (x, y, x + w, y + h)
 
     def _render(self) -> None:
         px = lambda value: _scaled_px(value, self._dpi)
@@ -567,11 +638,7 @@ class MiniHoverPanel:
         btn_ref = _make_btn(header, "刷新", self._on_refresh)
         btn_ref.pack(side="right")
 
-        def _toggle_theme_choices() -> None:
-            self._theme_choices_open = not self._theme_choices_open
-            self._show_at(*self._anchor_pos)
-
-        btn_theme = _make_btn(header, "主题 ▾", _toggle_theme_choices)
+        btn_theme = _make_btn(header, "主题 ▾", lambda: self._open_theme_menu(btn_theme, theme_name, pal))
         btn_theme.pack(side="right", padx=(0, px(6)))
 
         def _toggle_mode() -> None:
@@ -580,23 +647,6 @@ class MiniHoverPanel:
 
         btn_mode = _make_btn(header, "显示：已用 ↻" if settings.get("show_used_percent") else "显示：剩余 ↻", _toggle_mode)
         btn_mode.pack(side="right", padx=(0, px(6)))
-
-        if self._theme_choices_open:
-            palette_frame = tk.Frame(self._content_frame, bg=pal["header_bg"], padx=px(12), pady=px(7))
-            palette_frame.pack(fill="x")
-            for theme_id, colors in THEMES.items():
-                square = tk.Canvas(palette_frame, width=px(24), height=px(24), bg=pal["header_bg"],
-                                   highlightthickness=0, bd=0, cursor="hand2", takefocus=True)
-                square.pack(side="left", padx=(0, px(7)))
-                square.create_rectangle(px(2), px(2), px(22), px(22), fill=colors["bg"],
-                                        outline=pal["text"] if theme_id == theme_name else colors["border"],
-                                        width=px(3) if theme_id == theme_name else px(1))
-                def choose(_event: Any, selected: str = theme_id) -> None:
-                    self._theme_choices_open = False
-                    self._on_theme_change(selected)
-                    self._show_at(*self._anchor_pos)
-                square.bind("<Button-1>", choose)
-                square.bind("<Return>", choose)
 
         # Divider
         tk.Frame(self._content_frame, bg=pal["divider"], height=px(1)).pack(fill="x")

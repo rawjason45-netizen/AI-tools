@@ -268,11 +268,21 @@ class MiniPanelTests(unittest.TestCase):
 
     def test_all_themes_have_complete_mini_panel_palettes(self):
         import mini_popup
-        self.assertEqual(set(mini_popup.THEMES), {'dark', 'light', 'navy', 'forest', 'sepia', 'violet', 'rose', 'slate'})
+        self.assertEqual(len(mini_popup.THEMES), 16)
+        self.assertEqual(len(mini_popup.THEME_PAIRS), 8)
+        self.assertEqual({name for pair in mini_popup.THEME_PAIRS for name in pair}, set(mini_popup.THEMES))
         self.assertEqual(set(mini_popup.THEMES), set(mini_popup.THEME_NAMES))
         baseline = set(mini_popup.THEMES['dark'])
         for palette in mini_popup.THEMES.values():
             self.assertEqual(set(palette), baseline)
+
+    def test_web_and_mini_theme_order_match(self):
+        import mini_popup
+        from pathlib import Path
+        html = (Path(__file__).resolve().parents[1] / 'templates' / 'index.html').read_text(encoding='utf-8')
+        definition = re.search(r'const themePairs = \[(.*?)\n    \];', html, re.S).group(1)
+        ids = re.findall(r'id:"([a-z_]+)"', definition)
+        self.assertEqual(ids, [name for pair in mini_popup.THEME_PAIRS for name in pair])
 
     def test_current_and_recommended_labels_can_coexist(self):
         import mini_popup

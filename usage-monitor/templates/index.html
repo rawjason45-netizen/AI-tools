@@ -99,6 +99,29 @@
       --bg-card-subtle: #252b32; --accent: #87aaf3; --accent-soft: rgba(100, 143, 225, .18);
       --border: rgba(205, 216, 228, .14); --border-strong: rgba(205, 216, 228, .28);
     }
+    html[data-theme="burgundy"] { --bg: #281820; --bg-elevated: #38232c; --bg-card: #452b35; --bg-card-subtle: #332027; --border: rgba(235,190,203,.14); --border-strong: rgba(235,190,203,.28); }
+    html[data-theme="teal"] { --bg: #0d2427; --bg-elevated: #15363a; --bg-card: #1c4448; --bg-card-subtle: #112d31; --border: rgba(170,220,220,.14); --border-strong: rgba(170,220,220,.28); }
+    html[data-theme="brown"] { --bg: #261e17; --bg-elevated: #382c20; --bg-card: #48382a; --bg-card-subtle: #30271e; --border: rgba(230,205,170,.14); --border-strong: rgba(230,205,170,.28); }
+    html[data-theme="blue_light"], html[data-theme="mint_light"], html[data-theme="lavender_light"], html[data-theme="neutral_light"], html[data-theme="sky_light"] {
+      color-scheme: light; --border: rgba(15,23,42,.08); --border-strong: rgba(15,23,42,.14);
+      --text: #0f172a; --text-secondary: #475569; --text-muted: #64748b;
+      --accent: #2563eb; --accent-soft: rgba(37,99,235,.10); --ok: #16a34a; --ok-soft: rgba(22,163,74,.12);
+      --warn: #d97706; --warn-soft: rgba(217,119,6,.12); --danger: #dc2626; --danger-soft: rgba(220,38,38,.12);
+      --track: rgba(15,23,42,.08); --shadow: 0 4px 16px rgba(15,23,42,.06);
+    }
+    html[data-theme="blue_light"] { --bg: #e7f0fc; --bg-elevated: #f5f9ff; --bg-card: #ffffff; --bg-card-subtle: #deebfb; }
+    html[data-theme="mint_light"] { --bg: #e7f5eb; --bg-elevated: #f5fcf7; --bg-card: #ffffff; --bg-card-subtle: #ddf1e2; }
+    html[data-theme="lavender_light"] { --bg: #f0eafa; --bg-elevated: #fbf8ff; --bg-card: #ffffff; --bg-card-subtle: #ebe2f8; }
+    html[data-theme="neutral_light"] { --bg: #eceff2; --bg-elevated: #f8f9fa; --bg-card: #ffffff; --bg-card-subtle: #e5e9ed; }
+    html[data-theme="sky_light"] { --bg: #e2f3f4; --bg-elevated: #f4fbfb; --bg-card: #ffffff; --bg-card-subtle: #d9eff0; }
+
+    .theme-picker { position: relative; }
+    .theme-picker summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+    .theme-picker summary::-webkit-details-marker { display: none; }
+    .theme-current { width: 18px; height: 18px; border: 1px solid #8995a6; border-radius: 4px; background: var(--theme-preview, #151821); }
+    .theme-options { position: absolute; right: 0; top: calc(100% + 5px); z-index: 20; display: grid; grid-template-columns: repeat(2, 46px); gap: 6px; padding: 8px; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow); }
+    .theme-swatch { width: 46px; height: 24px; border: 1px solid #8995a6; border-radius: 4px; cursor: pointer; }
+    .theme-swatch[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 
     * {
       box-sizing: border-box;
@@ -338,7 +361,7 @@
       color: #60a5fa;
     }
 
-    html[data-theme="light"] .pill.blue, html[data-theme="sepia"] .pill.blue, html[data-theme="rose"] .pill.blue {
+    html[data-theme="light"] .pill.blue, html[data-theme="sepia"] .pill.blue, html[data-theme="rose"] .pill.blue, html[data-theme$="_light"] .pill.blue {
       color: #1d4ed8;
     }
 
@@ -719,17 +742,10 @@
           开机自启：关
         </button>
 
-        <label for="themeSelect" class="tile-sub">主题</label>
-        <select id="themeSelect" class="btn" aria-label="界面主题">
-          <option value="dark">深色</option>
-          <option value="light">浅色</option>
-          <option value="navy">海军蓝</option>
-          <option value="forest">森林绿</option>
-          <option value="sepia">暖米色</option>
-          <option value="violet">紫色</option>
-          <option value="rose">玫瑰粉</option>
-          <option value="slate">石板灰</option>
-        </select>
+        <details id="themePicker" class="theme-picker">
+          <summary class="btn" aria-label="选择界面主题"><span id="themeCurrent" class="theme-current"></span><span aria-hidden="true">▾</span></summary>
+          <div id="themeOptions" class="theme-options" aria-label="主题颜色"></div>
+        </details>
 
         <button id="refreshBtn" class="btn btn-primary" type="button" title="立即刷新 (快捷键 R)">
           <svg id="refreshIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -853,6 +869,18 @@
 
     const $ = (id) => document.getElementById(id);
 
+    const themePairs = [
+      [{id:"dark", color:"#151821", name:"深色"}, {id:"light", color:"#ffffff", name:"浅色"}],
+      [{id:"navy", color:"#101d30", name:"海军蓝"}, {id:"blue_light", color:"#e7f0fc", name:"浅蓝"}],
+      [{id:"forest", color:"#14231e", name:"森林绿"}, {id:"mint_light", color:"#e7f5eb", name:"浅绿"}],
+      [{id:"violet", color:"#241b34", name:"紫色"}, {id:"lavender_light", color:"#f0eafa", name:"浅紫"}],
+      [{id:"slate", color:"#22272d", name:"石板灰"}, {id:"neutral_light", color:"#eceff2", name:"浅灰"}],
+      [{id:"burgundy", color:"#332027", name:"酒红"}, {id:"rose", color:"#fbebed", name:"玫瑰粉"}],
+      [{id:"teal", color:"#112d31", name:"深青"}, {id:"sky_light", color:"#e2f3f4", name:"浅青"}],
+      [{id:"brown", color:"#30271e", name:"深棕"}, {id:"sepia", color:"#f7f0e3", name:"暖米色"}],
+    ];
+    const themes = themePairs.flat();
+
     function escapeHtml(str) {
       return String(str ?? "")
         .replace(/&/g, "&amp;")
@@ -916,9 +944,14 @@
     }
 
     function applyTheme(theme) {
-      state.theme = ["dark", "light", "navy", "forest", "sepia", "violet", "rose", "slate"].includes(theme) ? theme : "dark";
+      state.theme = themes.some(item => item.id === theme) ? theme : "dark";
       document.documentElement.setAttribute("data-theme", state.theme);
-      $("themeSelect").value = state.theme;
+      const selected = themes.find(item => item.id === state.theme);
+      $("themeCurrent").style.setProperty("--theme-preview", selected.color);
+      $("themeCurrent").setAttribute("aria-label", selected.name);
+      $("themeOptions").querySelectorAll("button").forEach(button => {
+        button.setAttribute("aria-pressed", String(button.dataset.theme === state.theme));
+      });
     }
 
     function renderAntigravity(ag) {
@@ -1352,9 +1385,22 @@
       saveSetting({ show_personal_workspace: state.showPersonal });
     });
 
-    $("themeSelect").addEventListener("change", (event) => {
-      applyTheme(event.target.value);
-      saveSetting({ theme: state.theme });
+    for (const theme of themes) {
+      const swatch = document.createElement("button");
+      swatch.type = "button";
+      swatch.className = "theme-swatch";
+      swatch.dataset.theme = theme.id;
+      swatch.style.backgroundColor = theme.color;
+      swatch.setAttribute("aria-label", theme.name);
+      swatch.addEventListener("click", () => {
+        applyTheme(theme.id);
+        $("themePicker").open = false;
+        saveSetting({ theme: state.theme });
+      });
+      $("themeOptions").appendChild(swatch);
+    }
+    document.addEventListener("click", (event) => {
+      if (!$("themePicker").contains(event.target)) $("themePicker").open = false;
     });
 
     $("autostartBtn").addEventListener("click", async () => {
