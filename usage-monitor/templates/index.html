@@ -59,6 +59,27 @@
       --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
     }
 
+    html[data-theme="navy"] {
+      --bg: #0d1928; --bg-elevated: #14253b; --bg-card: #1a3048;
+      --bg-card-subtle: #122238; --accent: #72a9ff; --accent-soft: rgba(86, 151, 244, .18);
+      --border: rgba(173, 203, 237, .14); --border-strong: rgba(173, 203, 237, .28);
+    }
+    html[data-theme="forest"] {
+      --bg: #101d18; --bg-elevated: #1a3026; --bg-card: #20392e;
+      --bg-card-subtle: #172a21; --accent: #8baeff; --accent-soft: rgba(103, 151, 244, .18);
+      --border: rgba(177, 216, 192, .14); --border-strong: rgba(177, 216, 192, .28);
+    }
+    html[data-theme="sepia"] {
+      color-scheme: light; --bg: #f2eadc; --bg-elevated: #fcf7ed; --bg-card: #fffaf1;
+      --bg-card-subtle: #f7f0e3; --border: rgba(75, 54, 30, .14); --border-strong: rgba(75, 54, 30, .25);
+      --text: #312a22; --text-secondary: #655849; --text-muted: #786a58;
+      --accent: #345ea3; --accent-soft: rgba(52, 94, 163, .13);
+      --ok: #13733b; --ok-soft: rgba(22, 120, 65, .13); --warn: #9a6410;
+      --warn-soft: rgba(154, 100, 16, .14); --danger: #b72b2b;
+      --danger-soft: rgba(183, 43, 43, .12); --track: rgba(75, 54, 30, .12);
+      --shadow: 0 4px 16px rgba(75, 54, 30, .10);
+    }
+
     * {
       box-sizing: border-box;
       margin: 0;
@@ -297,7 +318,7 @@
       color: #60a5fa;
     }
 
-    html[data-theme="light"] .pill.blue {
+    html[data-theme="light"] .pill.blue, html[data-theme="sepia"] .pill.blue {
       color: #1d4ed8;
     }
 
@@ -384,6 +405,11 @@
     .tile-value.warn { color: var(--warn); }
     .tile-value.danger { color: var(--danger); }
     .tile-value.muted { color: var(--text-muted); }
+    .quota-number {
+      background: #f4f4ea;
+      border-radius: 5px;
+      padding: 0 4px;
+    }
 
     .progress-track {
       height: 7px;
@@ -673,9 +699,14 @@
           开机自启：关
         </button>
 
-        <button id="themeBtn" class="btn" type="button" title="切换深浅色主题">
-          浅色
-        </button>
+        <label for="themeSelect" class="tile-sub">主题</label>
+        <select id="themeSelect" class="btn" aria-label="界面主题">
+          <option value="dark">深色</option>
+          <option value="light">浅色</option>
+          <option value="navy">海军蓝</option>
+          <option value="forest">森林绿</option>
+          <option value="sepia">暖米色</option>
+        </select>
 
         <button id="refreshBtn" class="btn btn-primary" type="button" title="立即刷新 (快捷键 R)">
           <svg id="refreshIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -828,7 +859,11 @@
 
     function barColor(bucket) {
       if (!bucket || bucket.remaining_percent == null) return "transparent";
-      return `hsl(${barWidth(bucket) * 1.2}, 68%, 45%)`;
+      const pct = barWidth(bucket);
+      const start = pct <= 50 ? [139, 30, 36] : [154, 105, 21];
+      const end = pct <= 50 ? [154, 105, 21] : [23, 93, 53];
+      const t = pct <= 50 ? pct / 50 : (pct - 50) / 50;
+      return `rgb(${start.map((v, i) => Math.round(v + (end[i] - v) * t)).join(",")})`;
     }
 
     function formatCountdown(resetEpoch) {
@@ -857,9 +892,9 @@
     }
 
     function applyTheme(theme) {
-      state.theme = theme === "light" ? "light" : "dark";
+      state.theme = ["dark", "light", "navy", "forest", "sepia"].includes(theme) ? theme : "dark";
       document.documentElement.setAttribute("data-theme", state.theme);
-      $("themeBtn").textContent = state.theme === "dark" ? "浅色" : "深色";
+      $("themeSelect").value = state.theme;
     }
 
     function renderAntigravity(ag) {
@@ -939,7 +974,7 @@
                 <div class="tile-label">${escapeHtml(t.title)}</div>
                 <div class="tile-sub">${escapeHtml(t.sub)}</div>
               </div>
-              <div class="tile-value ${tone}">${formatPct(b)}</div>
+              <div class="tile-value ${tone} ${b && b.remaining_percent != null ? "quota-number" : ""}" ${b && b.remaining_percent != null ? `style="color:${barColor(b)}"` : ""}>${formatPct(b)}</div>
             </div>
             <div class="progress-track" role="progressbar" aria-label="剩余额度" ${b && b.remaining_percent != null ? `aria-valuenow="${Math.round(w)}"` : 'aria-valuetext="未知"'} aria-valuemin="0" aria-valuemax="100" title="颜色条表示剩余额度">
               <div class="progress-fill" style="width:${w}%; background:${barColor(b)};"></div>
@@ -1068,7 +1103,7 @@
               <div class="metric-row">
                 <div class="metric-header">
                   <span class="metric-name">5 小时会话限额</span>
-                  <span class="metric-num ${t5}">${formatPct(s5)}</span>
+                  <span class="metric-num ${t5} ${s5 && s5.remaining_percent != null ? "quota-number" : ""}" ${s5 && s5.remaining_percent != null ? `style="color:${barColor(s5)}"` : ""}>${formatPct(s5)}</span>
                 </div>
                 <div class="progress-track" role="progressbar" aria-label="剩余 5 小时额度" ${s5 && s5.remaining_percent != null ? `aria-valuenow="${Math.round(barWidth(s5))}"` : 'aria-valuetext="未知"'} aria-valuemin="0" aria-valuemax="100" title="颜色条表示剩余额度">
                   <div class="progress-fill" style="width:${barWidth(s5)}%; background:${barColor(s5)};"></div>
@@ -1082,7 +1117,7 @@
               <div class="metric-row">
                 <div class="metric-header">
                   <span class="metric-name">周限额（7天）</span>
-                  <span class="metric-num ${tw}">${formatPct(wk)}</span>
+                  <span class="metric-num ${tw} ${wk && wk.remaining_percent != null ? "quota-number" : ""}" ${wk && wk.remaining_percent != null ? `style="color:${barColor(wk)}"` : ""}>${formatPct(wk)}</span>
                 </div>
                 <div class="progress-track" role="progressbar" aria-label="剩余每周额度" ${wk && wk.remaining_percent != null ? `aria-valuenow="${Math.round(barWidth(wk))}"` : 'aria-valuetext="未知"'} aria-valuemin="0" aria-valuemax="100" title="颜色条表示剩余额度">
                   <div class="progress-fill" style="width:${barWidth(wk)}%; background:${barColor(wk)};"></div>
@@ -1286,10 +1321,9 @@
       saveSetting({ show_personal_workspace: state.showPersonal });
     });
 
-    $("themeBtn").addEventListener("click", () => {
-      const next = state.theme === "dark" ? "light" : "dark";
-      applyTheme(next);
-      saveSetting({ theme: next });
+    $("themeSelect").addEventListener("change", (event) => {
+      applyTheme(event.target.value);
+      saveSetting({ theme: state.theme });
     });
 
     $("autostartBtn").addEventListener("click", async () => {

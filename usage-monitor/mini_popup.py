@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wt
-import colorsys
 import queue
 import time
 import tkinter as tk
@@ -71,6 +70,10 @@ THEMES = {
         "btn_hover": "#cbd5e1",
     },
 }
+
+THEMES["navy"] = {**THEMES["dark"], "bg": "#101d30", "header_bg": "#172b45", "row_alt": "#16263b", "border": "#34516e", "divider": "#29435e", "btn_bg": "#274360", "btn_hover": "#365878"}
+THEMES["forest"] = {**THEMES["dark"], "bg": "#14231e", "header_bg": "#1d342b", "row_alt": "#192d25", "border": "#3b5b4c", "divider": "#304b3e", "btn_bg": "#29463a", "btn_hover": "#385d4d"}
+THEMES["sepia"] = {**THEMES["light"], "bg": "#f7f0e3", "header_bg": "#ebe0cd", "row_alt": "#efe6d6", "border": "#c8b69d", "divider": "#ded1bc", "bar_track": "#d5c9b7", "btn_bg": "#e4d5bd", "btn_hover": "#d9c7a8"}
 
 
 def enable_dpi_awareness() -> None:
@@ -177,23 +180,14 @@ def _format_pct(bucket: dict[str, Any] | None, show_used: bool) -> str:
     return f"{val:.1f}%"
 
 
-def _tone_color(bucket: dict[str, Any] | None, palette: dict[str, str], is_gemini: bool = False) -> str:
-    if not bucket or bucket.get("remaining_percent") is None:
-        return palette["muted"]
-    rem = float(bucket["remaining_percent"])
-    if rem < 20:
-        return palette["danger"]
-    if rem < 40:
-        return palette["warn"]
-    return palette["gemini"] if is_gemini else palette["ok"]
-
-
 def _remaining_bar(bucket: dict[str, Any] | None) -> tuple[float, str] | None:
     if not bucket or bucket.get("remaining_percent") is None:
         return None
     pct = max(0.0, min(100.0, float(bucket["remaining_percent"])))
-    rgb = colorsys.hls_to_rgb(pct / 300.0, 0.45, 0.68)
-    return pct, "#" + "".join(f"{round(channel * 255):02x}" for channel in rgb)
+    red, amber, green = (139, 30, 36), (154, 105, 21), (23, 93, 53)
+    start, end, fraction = (red, amber, pct / 50) if pct <= 50 else (amber, green, (pct - 50) / 50)
+    rgb = [int(a + (b - a) * fraction + 0.5) for a, b in zip(start, end)]
+    return pct, "#" + "".join(f"{channel:02x}" for channel in rgb)
 
 
 def _build_rows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
@@ -495,7 +489,7 @@ class MiniHoverPanel:
         px = lambda value: _scaled_px(value, self._dpi)
         snap = self._get_snapshot()
         settings = snap.get("settings") or {}
-        theme_name = "light" if settings.get("theme") == "light" else "dark"
+        theme_name = settings.get("theme") if settings.get("theme") in THEMES else "dark"
         pal = THEMES[theme_name]
 
         self.root.configure(bg=pal["border"])
@@ -593,8 +587,8 @@ class MiniHoverPanel:
             if len(name_text) > 20:
                 name_text = name_text[:19] + "…"
 
-            c5 = _tone_color(r["s5_bucket"], pal, is_gemini=r["is_gemini"])
-            cw = _tone_color(r["wk_bucket"], pal, is_gemini=r["is_gemini"])
+            c5 = (_remaining_bar(r["s5_bucket"]) or (None, pal["muted"]))[1]
+            cw = (_remaining_bar(r["wk_bucket"]) or (None, pal["muted"]))[1]
 
             cells = [
                 (name_text, pal["text"], ("Microsoft YaHei UI", 9, "bold"), "w", (0, 14)),
@@ -608,12 +602,12 @@ class MiniHoverPanel:
                 if col in (1, 3):
                     cell = tk.Frame(table, bg=row_bg, padx=px(2), pady=px(3))
                     cell.grid(row=idx, column=col, sticky="ew", padx=tuple(px(v) for v in pad))
-                    tk.Label(cell, text=txt, bg=row_bg, fg=fg, font=fnt, anchor="e").pack(fill="x")
+                    value = _remaining_bar(r["s5_bucket"] if col == 1 else r["wk_bucket"])
+                    tk.Label(cell, text=txt, bg="#f4f4ea" if value else row_bg, fg=fg, font=fnt, anchor="e").pack(fill="x")
                     bar_width, bar_height = px(60), px(5)
                     bar = tk.Canvas(cell, width=bar_width, height=bar_height, bg=row_bg, highlightthickness=0, bd=0)
                     bar.pack(anchor="e")
                     bar.create_rectangle(0, 0, bar_width, bar_height, fill=pal["bar_track"], outline="")
-                    value = _remaining_bar(r["s5_bucket"] if col == 1 else r["wk_bucket"])
                     if value and value[0] > 0:
                         bar.create_rectangle(0, 0, bar_width * value[0] / 100, bar_height, fill=value[1], outline="")
                     continue

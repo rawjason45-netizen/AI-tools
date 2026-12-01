@@ -79,6 +79,17 @@ class LocalSecurityTests(unittest.TestCase):
         response = self.client.get('/api/status', base_url=self.base)
         self.assertEqual(response.json['version'], VERSION)
 
+    def test_theme_setting_is_saved_and_returned(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp, patch.object(providers, 'SETTINGS_PATH', Path(tmp) / 'settings.json'):
+            page = self.client.get('/', base_url=self.base).get_data(as_text=True)
+            token = json.loads(re.search(r'const monitorToken = (.*?);', page).group(1))
+            response = self.client.post('/api/settings', base_url=self.base, json={'theme': 'forest'},
+                                        headers={'X-Monitor-Token': token})
+            self.assertEqual(response.json['settings']['theme'], 'forest')
+            self.assertEqual(providers.load_settings()['theme'], 'forest')
+
     def test_cross_origin_and_rebinding_rejected(self):
         with patch.object(server.autostart, 'set_autostart') as change:
             res = self.client.post('/api/autostart', base_url=self.base,
@@ -230,9 +241,17 @@ class MiniPanelTests(unittest.TestCase):
         import mini_popup
         self.assertIsNone(mini_popup._remaining_bar(None))
         self.assertIsNone(mini_popup._remaining_bar({'remaining_percent': None}))
-        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 0}), (0, '#c12525'))
-        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 100}), (100, '#25c125'))
+        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 0}), (0, '#8b1e24'))
+        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 50}), (50, '#9a6915'))
+        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 100}), (100, '#175d35'))
         self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 120})[0], 100)
+
+    def test_all_themes_have_complete_mini_panel_palettes(self):
+        import mini_popup
+        self.assertEqual(set(mini_popup.THEMES), {'dark', 'light', 'navy', 'forest', 'sepia'})
+        baseline = set(mini_popup.THEMES['dark'])
+        for palette in mini_popup.THEMES.values():
+            self.assertEqual(set(palette), baseline)
 
     def test_current_and_recommended_labels_can_coexist(self):
         import mini_popup
