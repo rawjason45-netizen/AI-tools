@@ -283,6 +283,9 @@ class MiniPanelTests(unittest.TestCase):
         definition = re.search(r'const themePairs = \[(.*?)\n    \];', html, re.S).group(1)
         ids = re.findall(r'id:"([a-z_]+)"', definition)
         self.assertEqual(ids, [name for pair in mini_popup.THEME_PAIRS for name in pair])
+        swatches = dict(re.findall(r'id:"([a-z_]+)", color:"(#[0-9a-f]{6})"', definition))
+        self.assertEqual(swatches, mini_popup.THEME_SWATCHES)
+        self.assertEqual(len(set(swatches.values())), 16)
 
     def test_current_and_recommended_labels_can_coexist(self):
         import mini_popup

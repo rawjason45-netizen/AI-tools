@@ -88,6 +88,12 @@ THEMES["sky_light"] = {**THEMES["light"], "bg": "#e2f3f4", "header_bg": "#d1ebed
 THEME_PAIRS = [("dark", "light"), ("navy", "blue_light"), ("forest", "mint_light"),
                ("violet", "lavender_light"), ("slate", "neutral_light"),
                ("burgundy", "rose"), ("teal", "sky_light"), ("brown", "sepia")]
+THEME_SWATCHES = {
+    "dark": "#20252f", "light": "#d5dae1", "navy": "#254c7c", "blue_light": "#9fc5f2",
+    "forest": "#27633f", "mint_light": "#9cd5aa", "violet": "#5a3a78", "lavender_light": "#c3aae8",
+    "slate": "#526172", "neutral_light": "#aeb9c3", "burgundy": "#773847", "rose": "#e4a0ae",
+    "teal": "#246a71", "sky_light": "#8ccfd4", "brown": "#705034", "sepia": "#d9bc8e",
+}
 THEME_NAMES = {"dark": "深色", "light": "浅色", "navy": "海军蓝", "blue_light": "浅蓝", "forest": "森林绿", "mint_light": "浅绿", "violet": "紫色", "lavender_light": "浅紫", "slate": "石板灰", "neutral_light": "浅灰", "burgundy": "酒红", "rose": "玫瑰粉", "teal": "深青", "sky_light": "浅青", "brown": "深棕", "sepia": "暖米色"}
 
 
@@ -544,10 +550,10 @@ class MiniHoverPanel:
         for row, pair in enumerate(THEME_PAIRS):
             for col, theme_id in enumerate(pair):
                 colors = THEMES[theme_id]
-                square = tk.Canvas(container, width=px(45), height=px(23), bg=palette["header_bg"],
+                square = tk.Canvas(container, width=px(28), height=px(28), bg=palette["header_bg"],
                                    highlightthickness=0, bd=0, cursor="hand2", takefocus=True)
-                square.grid(row=row, column=col, padx=px(3), pady=px(3))
-                square.create_rectangle(px(2), px(2), px(43), px(21), fill=colors["bg"],
+                square.grid(row=col, column=row, padx=px(3), pady=px(3))
+                square.create_oval(px(2), px(2), px(26), px(26), fill=THEME_SWATCHES[theme_id],
                                         outline=palette["text"] if theme_id == current else colors["border"],
                                         width=px(3) if theme_id == current else px(1))
                 def choose(_event: Any, selected: str = theme_id) -> None:

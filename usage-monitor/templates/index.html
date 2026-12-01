@@ -118,9 +118,9 @@
     .theme-picker { position: relative; }
     .theme-picker summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; }
     .theme-picker summary::-webkit-details-marker { display: none; }
-    .theme-current { width: 18px; height: 18px; border: 1px solid #8995a6; border-radius: 4px; background: var(--theme-preview, #151821); }
-    .theme-options { position: absolute; right: 0; top: calc(100% + 5px); z-index: 20; display: grid; grid-template-columns: repeat(2, 46px); gap: 6px; padding: 8px; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow); }
-    .theme-swatch { width: 46px; height: 24px; border: 1px solid #8995a6; border-radius: 4px; cursor: pointer; }
+    .theme-current { width: 18px; height: 18px; border: 1px solid #8995a6; border-radius: 50%; background: var(--theme-preview, #151821); }
+    .theme-options { position: absolute; right: 0; top: calc(100% + 5px); z-index: 20; display: grid; grid-template-columns: repeat(8, 28px); gap: 6px; padding: 8px; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow); }
+    .theme-swatch { width: 24px; height: 24px; justify-self: center; border: 1px solid #8995a6; border-radius: 50%; cursor: pointer; }
     .theme-swatch[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 
     * {
@@ -870,16 +870,16 @@
     const $ = (id) => document.getElementById(id);
 
     const themePairs = [
-      [{id:"dark", color:"#151821", name:"深色"}, {id:"light", color:"#ffffff", name:"浅色"}],
-      [{id:"navy", color:"#101d30", name:"海军蓝"}, {id:"blue_light", color:"#e7f0fc", name:"浅蓝"}],
-      [{id:"forest", color:"#14231e", name:"森林绿"}, {id:"mint_light", color:"#e7f5eb", name:"浅绿"}],
-      [{id:"violet", color:"#241b34", name:"紫色"}, {id:"lavender_light", color:"#f0eafa", name:"浅紫"}],
-      [{id:"slate", color:"#22272d", name:"石板灰"}, {id:"neutral_light", color:"#eceff2", name:"浅灰"}],
-      [{id:"burgundy", color:"#332027", name:"酒红"}, {id:"rose", color:"#fbebed", name:"玫瑰粉"}],
-      [{id:"teal", color:"#112d31", name:"深青"}, {id:"sky_light", color:"#e2f3f4", name:"浅青"}],
-      [{id:"brown", color:"#30271e", name:"深棕"}, {id:"sepia", color:"#f7f0e3", name:"暖米色"}],
+      [{id:"dark", color:"#20252f", name:"深色"}, {id:"light", color:"#d5dae1", name:"浅色"}],
+      [{id:"navy", color:"#254c7c", name:"海军蓝"}, {id:"blue_light", color:"#9fc5f2", name:"浅蓝"}],
+      [{id:"forest", color:"#27633f", name:"森林绿"}, {id:"mint_light", color:"#9cd5aa", name:"浅绿"}],
+      [{id:"violet", color:"#5a3a78", name:"紫色"}, {id:"lavender_light", color:"#c3aae8", name:"浅紫"}],
+      [{id:"slate", color:"#526172", name:"石板灰"}, {id:"neutral_light", color:"#aeb9c3", name:"浅灰"}],
+      [{id:"burgundy", color:"#773847", name:"酒红"}, {id:"rose", color:"#e4a0ae", name:"玫瑰粉"}],
+      [{id:"teal", color:"#246a71", name:"深青"}, {id:"sky_light", color:"#8ccfd4", name:"浅青"}],
+      [{id:"brown", color:"#705034", name:"深棕"}, {id:"sepia", color:"#d9bc8e", name:"暖米色"}],
     ];
-    const themes = themePairs.flat();
+    const themes = [...themePairs.map(pair => pair[0]), ...themePairs.map(pair => pair[1])];
 
     function escapeHtml(str) {
       return String(str ?? "")
