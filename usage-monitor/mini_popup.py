@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wt
+import colorsys
 import queue
 import time
 import tkinter as tk
@@ -32,6 +33,7 @@ THEMES = {
         "row_current_recommended": "#263d44",
         "border": "#2e3648",
         "divider": "#262d3d",
+        "bar_track": "#343b4a",
         "text": "#eef1f7",
         "sub": "#98a2b3",
         "muted": "#667085",
@@ -52,6 +54,7 @@ THEMES = {
         "row_current_recommended": "#dcefee",
         "border": "#cbd5e1",
         "divider": "#e2e8f0",
+        "bar_track": "#d8dee8",
         "text": "#0f172a",
         "sub": "#475569",
         "muted": "#94a3b8",
@@ -124,6 +127,14 @@ def _tone_color(bucket: dict[str, Any] | None, palette: dict[str, str], is_gemin
     if rem < 40:
         return palette["warn"]
     return palette["gemini"] if is_gemini else palette["ok"]
+
+
+def _remaining_bar(bucket: dict[str, Any] | None) -> tuple[float, str] | None:
+    if not bucket or bucket.get("remaining_percent") is None:
+        return None
+    pct = max(0.0, min(100.0, float(bucket["remaining_percent"])))
+    rgb = colorsys.hls_to_rgb(pct / 300.0, 0.45, 0.68)
+    return pct, "#" + "".join(f"{round(channel * 255):02x}" for channel in rgb)
 
 
 def _build_rows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
@@ -444,7 +455,7 @@ class MiniHoverPanel:
         ts_str = datetime.fromtimestamp(updated_at).strftime("%Y-%m-%d %H:%M:%S") if updated_at else "加载中…"
         title_lbl = tk.Label(
             header,
-            text=f"AI 用量速览 v{VERSION}（{mode_tag}）",
+            text=f"AI 用量速览 v{VERSION}（数字：{mode_tag}；条：剩余）",
             bg=pal["header_bg"],
             fg=pal["text"],
             font=("Microsoft YaHei UI", 9, "bold"),
@@ -536,6 +547,17 @@ class MiniHoverPanel:
                 (r.get("credit_expiry", "--"), pal["sub"], ("Microsoft YaHei UI", 8), "w", (12, 0)),
             ]
             for col, (txt, fg, fnt, anc, pad) in enumerate(cells):
+                if col in (1, 3):
+                    cell = tk.Frame(table, bg=row_bg, padx=2, pady=3)
+                    cell.grid(row=idx, column=col, sticky="ew", padx=pad)
+                    tk.Label(cell, text=txt, bg=row_bg, fg=fg, font=fnt, anchor="e").pack(fill="x")
+                    bar = tk.Canvas(cell, width=60, height=5, bg=row_bg, highlightthickness=0, bd=0)
+                    bar.pack(anchor="e")
+                    bar.create_rectangle(0, 0, 60, 5, fill=pal["bar_track"], outline="")
+                    value = _remaining_bar(r["s5_bucket"] if col == 1 else r["wk_bucket"])
+                    if value and value[0] > 0:
+                        bar.create_rectangle(0, 0, 60 * value[0] / 100, 5, fill=value[1], outline="")
+                    continue
                 tk.Label(
                     table,
                     text=txt,

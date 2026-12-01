@@ -121,6 +121,14 @@ class CreditsAndRecommendationsTests(unittest.TestCase):
 
 
 class MiniPanelTests(unittest.TestCase):
+    def test_remaining_bar_uses_red_to_green_and_preserves_unknown(self):
+        import mini_popup
+        self.assertIsNone(mini_popup._remaining_bar(None))
+        self.assertIsNone(mini_popup._remaining_bar({'remaining_percent': None}))
+        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 0}), (0, '#c12525'))
+        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 100}), (100, '#25c125'))
+        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 120})[0], 100)
+
     def test_current_and_recommended_labels_can_coexist(self):
         import mini_popup
         snapshot = {'codex': {'recommendation': {'account_id': 'a'}, 'workspaces': [

@@ -667,6 +667,7 @@
           <button id="modeRemaining" class="active" type="button">剩余 %</button>
           <button id="modeUsed" type="button">已用 %</button>
         </div>
+        <span class="tile-sub">颜色条：剩余额度</span>
 
         <button id="autostartBtn" class="btn btn-toggle" type="button" title="开机自动在托盘启动">
           开机自启：关
@@ -822,7 +823,12 @@
 
     function barWidth(bucket) {
       if (!bucket || bucket.remaining_percent == null) return 0;
-      return state.showUsed ? bucket.used_percent : bucket.remaining_percent;
+      return Math.max(0, Math.min(100, Number(bucket.remaining_percent)));
+    }
+
+    function barColor(bucket) {
+      if (!bucket || bucket.remaining_percent == null) return "transparent";
+      return `hsl(${barWidth(bucket) * 1.2}, 68%, 45%)`;
     }
 
     function formatCountdown(resetEpoch) {
@@ -922,7 +928,6 @@
       grid.innerHTML = tiles.map((t) => {
         const b = t.bucket;
         const tone = b ? pctTone(b.remaining_percent) : "muted";
-        const barClass = (t.highlight && tone === "ok") ? "gemini" : (tone === "muted" ? "ok" : tone);
         const w = barWidth(b);
         const modeHint = state.showUsed ? "已用" : "剩余";
         return `
@@ -934,8 +939,8 @@
               </div>
               <div class="tile-value ${tone}">${formatPct(b)}</div>
             </div>
-            <div class="progress-track" role="progressbar" aria-valuenow="${Math.round(w)}" aria-valuemin="0" aria-valuemax="100">
-              <div class="progress-fill ${barClass}" style="width:${w}%;"></div>
+            <div class="progress-track" role="progressbar" aria-label="剩余额度" ${b && b.remaining_percent != null ? `aria-valuenow="${Math.round(w)}"` : 'aria-valuetext="未知"'} aria-valuemin="0" aria-valuemax="100" title="颜色条表示剩余额度">
+              <div class="progress-fill" style="width:${w}%; background:${barColor(b)};"></div>
             </div>
             <div class="tile-footer">
               <span data-reset-countdown="${b && b.reset_at ? b.reset_at : ""}">${b ? formatCountdown(b.reset_at) : escapeHtml(t.emptyHint || "暂无数据")}</span>
@@ -1063,8 +1068,8 @@
                   <span class="metric-name">5 小时会话限额</span>
                   <span class="metric-num ${t5}">${formatPct(s5)}</span>
                 </div>
-                <div class="progress-track">
-                  <div class="progress-fill ${t5 === "muted" ? "ok" : t5}" style="width:${barWidth(s5)}%;"></div>
+                <div class="progress-track" role="progressbar" aria-label="剩余 5 小时额度" ${s5 && s5.remaining_percent != null ? `aria-valuenow="${Math.round(barWidth(s5))}"` : 'aria-valuetext="未知"'} aria-valuemin="0" aria-valuemax="100" title="颜色条表示剩余额度">
+                  <div class="progress-fill" style="width:${barWidth(s5)}%; background:${barColor(s5)};"></div>
                 </div>
                 <div class="metric-reset">
                   <span data-reset-countdown="${s5 && s5.reset_at ? s5.reset_at : ""}">${s5 ? formatCountdown(s5.reset_at) : "--"}</span>
@@ -1077,8 +1082,8 @@
                   <span class="metric-name">周限额（7天）</span>
                   <span class="metric-num ${tw}">${formatPct(wk)}</span>
                 </div>
-                <div class="progress-track">
-                  <div class="progress-fill ${tw === "muted" ? "ok" : tw}" style="width:${barWidth(wk)}%;"></div>
+                <div class="progress-track" role="progressbar" aria-label="剩余每周额度" ${wk && wk.remaining_percent != null ? `aria-valuenow="${Math.round(barWidth(wk))}"` : 'aria-valuetext="未知"'} aria-valuemin="0" aria-valuemax="100" title="颜色条表示剩余额度">
+                  <div class="progress-fill" style="width:${barWidth(wk)}%; background:${barColor(wk)};"></div>
                 </div>
                 <div class="metric-reset">
                   <span data-reset-countdown="${wk && wk.reset_at ? wk.reset_at : ""}">${wk ? formatCountdown(wk.reset_at) : "--"}</span>
