@@ -15,6 +15,10 @@ from version import VERSION
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 user32.GetCursorPos.argtypes = [ctypes.POINTER(wt.POINT)]
 user32.GetCursorPos.restype = wt.BOOL
+user32.GetParent.argtypes = [wt.HWND]
+user32.GetParent.restype = wt.HWND
+user32.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT]
+user32.SetWindowPos.restype = wt.BOOL
 user32.SystemParametersInfoW.argtypes = [wt.UINT, wt.UINT, ctypes.c_void_p, wt.UINT]
 user32.SystemParametersInfoW.restype = wt.BOOL
 
@@ -86,11 +90,44 @@ def _get_cursor_pos() -> tuple[int, int]:
     return pt.x, pt.y
 
 
-def _get_work_area() -> tuple[int, int, int, int]:
+def _get_work_area(x: int, y: int) -> tuple[int, int, int, int]:
+    class MonitorInfo(ctypes.Structure):
+        _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT), ("rcWork", wt.RECT), ("dwFlags", wt.DWORD)]
+    try:
+        user32.MonitorFromPoint.argtypes = [wt.POINT, wt.DWORD]
+        user32.MonitorFromPoint.restype = wt.HANDLE
+        user32.GetMonitorInfoW.argtypes = [wt.HANDLE, ctypes.POINTER(MonitorInfo)]
+        user32.GetMonitorInfoW.restype = wt.BOOL
+        monitor = user32.MonitorFromPoint(wt.POINT(x, y), 2)
+        info = MonitorInfo()
+        info.cbSize = ctypes.sizeof(info)
+        if monitor and user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            r = info.rcWork
+            return r.left, r.top, r.right, r.bottom
+    except (OSError, AttributeError):
+        pass
     rect = wt.RECT()
     if user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(rect), 0):
         return rect.left, rect.top, rect.right, rect.bottom
     return 0, 0, 1920, 1040
+
+
+def _panel_position(x: int, y: int, width: int, height: int,
+                    area: tuple[int, int, int, int]) -> tuple[int, int]:
+    left, top, right, bottom = area
+    px = max(left + 8, min(x - width // 2, right - width - 8))
+    above = min(y - height - 24, bottom - height - 8)
+    below = max(y + 24, top + 8)
+    if above >= top + 8:
+        return px, above
+    if below + height <= bottom - 8:
+        return px, below
+    py = max(top + 8, min(y - height // 2, bottom - height - 8))
+    if x - width - 24 >= left + 8:
+        return x - width - 24, py
+    if x + 24 + width <= right - 8:
+        return x + 24, py
+    return px, py
 
 
 def _format_reset_short(reset_epoch: int | None, has_bucket: bool, empty_label: str = "--") -> str:
@@ -280,10 +317,12 @@ class MiniHoverPanel:
         get_snapshot: Callable[[], dict[str, Any]],
         on_open_full: Callable[[], None],
         on_refresh: Callable[[], None],
+        on_context_menu: Callable[[], None],
     ) -> None:
         self._get_snapshot = get_snapshot
         self._on_open_full = on_open_full
         self._on_refresh = on_refresh
+        self._on_context_menu = on_context_menu
         self._queue: queue.Queue[tuple[str, Any]] = queue.Queue()
 
         self._visible = False
@@ -298,6 +337,7 @@ class MiniHoverPanel:
         self.root.overrideredirect(True)
         self.root.attributes("-topmost", True)
         self.root.title("AI 用量速览")
+        self.root.bind_all("<Button-3>", lambda _event: self._on_context_menu())
 
         self._apply_noactivate_style()
 
@@ -329,6 +369,9 @@ class MiniHoverPanel:
     def notify_tray_hover(self, x: int, y: int) -> None:
         self._queue.put(("hover", (x, y)))
 
+    def notify_toggle(self, x: int, y: int) -> None:
+        self._queue.put(("toggle", (x, y)))
+
     def notify_hide(self) -> None:
         self._queue.put(("hide", None))
 
@@ -354,6 +397,13 @@ class MiniHoverPanel:
                     self._leave_since = None
                     if not self._visible and self._pending_show_job is None:
                         self._pending_show_job = self.root.after(160, self._maybe_show)
+                elif event == "toggle":
+                    self._cancel_pending_show()
+                    if self._visible:
+                        self._hide_now()
+                    else:
+                        self._anchor_pos = payload
+                        self._show_at(*payload)
                 elif event == "hide":
                     self._cancel_pending_show()
                     self._hide_now()
@@ -387,21 +437,14 @@ class MiniHoverPanel:
         self.root.update_idletasks()
         w = self.root.winfo_reqwidth()
         h = self.root.winfo_reqheight()
-        wl, wt_y, wr, wb = _get_work_area()
-
-        x = anchor_x - w // 2
-        x = max(wl + 8, min(x, wr - w - 10))
-        # Position neatly just above the taskbar (or below if taskbar is at top)
-        if anchor_y >= wb - 20:
-            y = wb - h - 8
-        elif anchor_y <= wt_y + 20:
-            y = wt_y + 8
-        else:
-            y = max(wt_y + 8, min(anchor_y - h - 14, wb - h - 8))
-
-        self.root.geometry(f"{w}x{h}+{x}+{y}")
+        x, y = _panel_position(anchor_x, anchor_y, w, h, _get_work_area(anchor_x, anchor_y))
+        self.root.geometry(f"{w}x{h}{x:+d}{y:+d}")
         self.root.deiconify()
         self._apply_noactivate_style()
+        self.root.update_idletasks()
+        hwnd = self.root.winfo_id()
+        parent = user32.GetParent(hwnd)
+        user32.SetWindowPos(parent or hwnd, wt.HWND(-1), x, y, 0, 0, 0x0001 | 0x0010)
         self.root.lift()
         self._visible = True
         self._leave_since = None

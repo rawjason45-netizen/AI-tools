@@ -121,6 +121,35 @@ class CreditsAndRecommendationsTests(unittest.TestCase):
 
 
 class MiniPanelTests(unittest.TestCase):
+    def test_position_avoids_icon_on_secondary_monitor(self):
+        import mini_popup
+        x, y = mini_popup._panel_position(-100, 740, 600, 300, (-1920, 0, 0, 720))
+        self.assertGreaterEqual(x, -1920)
+        self.assertLessEqual(x + 600, 0)
+        self.assertLessEqual(y + 300, 716)
+        x, y = mini_popup._panel_position(500, 20, 600, 300, (0, 0, 1920, 1040))
+        self.assertGreaterEqual(y, 44)
+
+    def test_click_toggles_mini_panel(self):
+        import queue
+        from unittest.mock import Mock
+        import mini_popup
+        panel = mini_popup.MiniHoverPanel.__new__(mini_popup.MiniHoverPanel)
+        panel._queue = queue.Queue()
+        panel._visible = False
+        panel._pending_show_job = None
+        panel.root = Mock()
+        def show(x, y): panel._visible = True
+        def hide(): panel._visible = False
+        panel._show_at = Mock(side_effect=show)
+        panel._hide_now = Mock(side_effect=hide)
+        panel.notify_toggle(100, 200)
+        panel._poll_queue()
+        panel._show_at.assert_called_once_with(100, 200)
+        panel.notify_toggle(100, 200)
+        panel._poll_queue()
+        panel._hide_now.assert_called_once()
+
     def test_remaining_bar_uses_red_to_green_and_preserves_unknown(self):
         import mini_popup
         self.assertIsNone(mini_popup._remaining_bar(None))

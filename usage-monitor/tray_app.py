@@ -63,6 +63,7 @@ ID_REFRESH = 1002
 ID_OPEN_BROWSER = 1003
 ID_AUTOSTART = 1004
 ID_EXIT = 1005
+ID_CONTEXT_MENU = 1006
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 shell32 = ctypes.WinDLL("shell32", use_last_error=True)
@@ -82,6 +83,8 @@ user32.CreateWindowExW.argtypes = [
 user32.CreateWindowExW.restype = wt.HWND
 user32.DestroyWindow.argtypes = [wt.HWND]
 user32.DestroyWindow.restype = wt.BOOL
+user32.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+user32.PostMessageW.restype = wt.BOOL
 user32.LoadImageW.argtypes = [wt.HINSTANCE, wt.LPCWSTR, wt.UINT, ctypes.c_int, ctypes.c_int, wt.UINT]
 user32.LoadImageW.restype = wt.HANDLE
 user32.CreatePopupMenu.argtypes = []
@@ -343,16 +346,11 @@ class TrayApplication:
     def _wnd_proc(self, hwnd: int, msg: int, wparam: int, lparam: int) -> int:
         if msg == WM_TRAYICON:
             ev = lparam & 0xFFFF
-            if ev == WM_MOUSEMOVE:
+            if ev == WM_LBUTTONUP:
                 if self.mini_panel:
                     pt = wt.POINT()
                     user32.GetCursorPos(ctypes.byref(pt))
-                    self.mini_panel.notify_tray_hover(pt.x, pt.y)
-                return 0
-            if ev in (WM_LBUTTONUP, WM_LBUTTONDBLCLK):
-                if self.mini_panel:
-                    self.mini_panel.notify_hide()
-                threading.Thread(target=open_dashboard_window, daemon=True).start()
+                    self.mini_panel.notify_toggle(pt.x, pt.y)
                 return 0
             if ev == WM_RBUTTONUP:
                 self._show_context_menu()
@@ -369,6 +367,8 @@ class TrayApplication:
                 autostart.set_autostart(not autostart.is_autostart_enabled())
             elif cmd == ID_EXIT:
                 self.quit()
+            elif cmd == ID_CONTEXT_MENU:
+                self._show_context_menu()
             return 0
         elif msg == self.wm_taskbar_created and self.wm_taskbar_created != 0:
             if self.nid:
@@ -438,6 +438,7 @@ class TrayApplication:
             get_snapshot=self.state.get_snapshot,
             on_open_full=lambda: threading.Thread(target=open_dashboard_window, daemon=True).start(),
             on_refresh=lambda: threading.Thread(target=self.state.refresh_now, daemon=True).start(),
+            on_context_menu=lambda: user32.PostMessageW(self.hwnd, WM_COMMAND, ID_CONTEXT_MENU, 0) if self.hwnd else None,
         )
 
         threading.Thread(target=self._run_tray_thread, daemon=True, name="win32-tray").start()
