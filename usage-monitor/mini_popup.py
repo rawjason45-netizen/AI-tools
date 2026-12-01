@@ -74,7 +74,10 @@ THEMES = {
 THEMES["navy"] = {**THEMES["dark"], "bg": "#101d30", "header_bg": "#172b45", "row_alt": "#16263b", "border": "#34516e", "divider": "#29435e", "btn_bg": "#274360", "btn_hover": "#365878"}
 THEMES["forest"] = {**THEMES["dark"], "bg": "#14231e", "header_bg": "#1d342b", "row_alt": "#192d25", "border": "#3b5b4c", "divider": "#304b3e", "btn_bg": "#29463a", "btn_hover": "#385d4d"}
 THEMES["sepia"] = {**THEMES["light"], "bg": "#f7f0e3", "header_bg": "#ebe0cd", "row_alt": "#efe6d6", "border": "#c8b69d", "divider": "#ded1bc", "bar_track": "#d5c9b7", "btn_bg": "#e4d5bd", "btn_hover": "#d9c7a8"}
-THEME_NAMES = {"dark": "深色", "light": "浅色", "navy": "海军蓝", "forest": "森林绿", "sepia": "暖米色"}
+THEMES["violet"] = {**THEMES["dark"], "bg": "#241b34", "header_bg": "#342645", "row_alt": "#2c223b", "border": "#665377", "divider": "#4e3c60", "btn_bg": "#4a385e", "btn_hover": "#5d4972"}
+THEMES["rose"] = {**THEMES["light"], "bg": "#fbebed", "header_bg": "#f5d9dc", "row_alt": "#f8e3e6", "border": "#d3adb3", "divider": "#e7cbd0", "bar_track": "#e5c5cb", "btn_bg": "#efd0d4", "btn_hover": "#e5bfc6"}
+THEMES["slate"] = {**THEMES["dark"], "bg": "#22272d", "header_bg": "#303741", "row_alt": "#292f37", "border": "#596574", "divider": "#424c59", "btn_bg": "#404b58", "btn_hover": "#526172"}
+THEME_NAMES = {"dark": "深色", "light": "浅色", "navy": "海军蓝", "forest": "森林绿", "sepia": "暖米色", "violet": "紫色", "rose": "玫瑰粉", "slate": "石板灰"}
 
 
 def enable_dpi_awareness() -> None:
@@ -185,7 +188,7 @@ def _remaining_bar(bucket: dict[str, Any] | None) -> tuple[float, str] | None:
     if not bucket or bucket.get("remaining_percent") is None:
         return None
     pct = max(0.0, min(100.0, float(bucket["remaining_percent"])))
-    red, amber, green = (164, 43, 45), (174, 123, 32), (31, 114, 64)
+    red, amber, green = (223, 86, 88), (224, 168, 73), (58, 174, 101)
     start, end, fraction = (red, amber, pct / 50) if pct <= 50 else (amber, green, (pct - 50) / 50)
     rgb = [int(a + (b - a) * fraction + 0.5) for a, b in zip(start, end)]
     return pct, "#" + "".join(f"{channel:02x}" for channel in rgb)
@@ -359,6 +362,7 @@ class MiniHoverPanel:
         self._last_hover_ts: float = 0.0
         self._pending_show_job: str | None = None
         self._leave_since: float | None = None
+        self._theme_choices_open = False
         self._dpi = 96
 
         enable_dpi_awareness()
@@ -497,6 +501,7 @@ class MiniHoverPanel:
             self.root.withdraw()
             self._visible = False
             self._leave_since = None
+            self._theme_choices_open = False
 
     def _render(self) -> None:
         px = lambda value: _scaled_px(value, self._dpi)
@@ -562,13 +567,11 @@ class MiniHoverPanel:
         btn_ref = _make_btn(header, "刷新", self._on_refresh)
         btn_ref.pack(side="right")
 
-        def _next_theme() -> None:
-            options = list(THEME_NAMES)
-            next_theme = options[(options.index(theme_name) + 1) % len(options)]
-            self._on_theme_change(next_theme)
+        def _toggle_theme_choices() -> None:
+            self._theme_choices_open = not self._theme_choices_open
             self._show_at(*self._anchor_pos)
 
-        btn_theme = _make_btn(header, f"主题：{THEME_NAMES[theme_name]} ↻", _next_theme)
+        btn_theme = _make_btn(header, "主题 ▾", _toggle_theme_choices)
         btn_theme.pack(side="right", padx=(0, px(6)))
 
         def _toggle_mode() -> None:
@@ -577,6 +580,23 @@ class MiniHoverPanel:
 
         btn_mode = _make_btn(header, "显示：已用 ↻" if settings.get("show_used_percent") else "显示：剩余 ↻", _toggle_mode)
         btn_mode.pack(side="right", padx=(0, px(6)))
+
+        if self._theme_choices_open:
+            palette_frame = tk.Frame(self._content_frame, bg=pal["header_bg"], padx=px(12), pady=px(7))
+            palette_frame.pack(fill="x")
+            for theme_id, colors in THEMES.items():
+                square = tk.Canvas(palette_frame, width=px(24), height=px(24), bg=pal["header_bg"],
+                                   highlightthickness=0, bd=0, cursor="hand2", takefocus=True)
+                square.pack(side="left", padx=(0, px(7)))
+                square.create_rectangle(px(2), px(2), px(22), px(22), fill=colors["bg"],
+                                        outline=pal["text"] if theme_id == theme_name else colors["border"],
+                                        width=px(3) if theme_id == theme_name else px(1))
+                def choose(_event: Any, selected: str = theme_id) -> None:
+                    self._theme_choices_open = False
+                    self._on_theme_change(selected)
+                    self._show_at(*self._anchor_pos)
+                square.bind("<Button-1>", choose)
+                square.bind("<Return>", choose)
 
         # Divider
         tk.Frame(self._content_frame, bg=pal["divider"], height=px(1)).pack(fill="x")

@@ -79,6 +79,26 @@
       --danger-soft: rgba(183, 43, 43, .12); --track: rgba(75, 54, 30, .12);
       --shadow: 0 4px 16px rgba(75, 54, 30, .10);
     }
+    html[data-theme="violet"] {
+      --bg: #1c1629; --bg-elevated: #2a203a; --bg-card: #342742;
+      --bg-card-subtle: #241b34; --accent: #aa9aff; --accent-soft: rgba(154, 135, 255, .18);
+      --border: rgba(210, 190, 235, .14); --border-strong: rgba(210, 190, 235, .28);
+    }
+    html[data-theme="rose"] {
+      color-scheme: light; --bg: #f8e8eb; --bg-elevated: #fff7f8; --bg-card: #fff9fa;
+      --bg-card-subtle: #fbeef0; --border: rgba(110, 50, 65, .14); --border-strong: rgba(110, 50, 65, .25);
+      --text: #35252a; --text-secondary: #6d535b; --text-muted: #80666e;
+      --accent: #7358ad; --accent-soft: rgba(115, 88, 173, .14);
+      --ok: #13733b; --ok-soft: rgba(22, 120, 65, .13); --warn: #9a6410;
+      --warn-soft: rgba(154, 100, 16, .14); --danger: #b72b2b;
+      --danger-soft: rgba(183, 43, 43, .12); --track: rgba(110, 50, 65, .12);
+      --shadow: 0 4px 16px rgba(110, 50, 65, .10);
+    }
+    html[data-theme="slate"] {
+      --bg: #1b2025; --bg-elevated: #2a3038; --bg-card: #343b45;
+      --bg-card-subtle: #252b32; --accent: #87aaf3; --accent-soft: rgba(100, 143, 225, .18);
+      --border: rgba(205, 216, 228, .14); --border-strong: rgba(205, 216, 228, .28);
+    }
 
     * {
       box-sizing: border-box;
@@ -318,7 +338,7 @@
       color: #60a5fa;
     }
 
-    html[data-theme="light"] .pill.blue, html[data-theme="sepia"] .pill.blue {
+    html[data-theme="light"] .pill.blue, html[data-theme="sepia"] .pill.blue, html[data-theme="rose"] .pill.blue {
       color: #1d4ed8;
     }
 
@@ -706,6 +726,9 @@
           <option value="navy">海军蓝</option>
           <option value="forest">森林绿</option>
           <option value="sepia">暖米色</option>
+          <option value="violet">紫色</option>
+          <option value="rose">玫瑰粉</option>
+          <option value="slate">石板灰</option>
         </select>
 
         <button id="refreshBtn" class="btn btn-primary" type="button" title="立即刷新 (快捷键 R)">
@@ -861,8 +884,8 @@
     function barColor(bucket) {
       if (!bucket || bucket.remaining_percent == null) return "transparent";
       const pct = Math.max(0, Math.min(100, Number(bucket.remaining_percent)));
-      const start = pct <= 50 ? [164, 43, 45] : [174, 123, 32];
-      const end = pct <= 50 ? [174, 123, 32] : [31, 114, 64];
+      const start = pct <= 50 ? [223, 86, 88] : [224, 168, 73];
+      const end = pct <= 50 ? [224, 168, 73] : [58, 174, 101];
       const t = pct <= 50 ? pct / 50 : (pct - 50) / 50;
       return `rgb(${start.map((v, i) => Math.round(v + (end[i] - v) * t)).join(",")})`;
     }
@@ -893,7 +916,7 @@
     }
 
     function applyTheme(theme) {
-      state.theme = ["dark", "light", "navy", "forest", "sepia"].includes(theme) ? theme : "dark";
+      state.theme = ["dark", "light", "navy", "forest", "sepia", "violet", "rose", "slate"].includes(theme) ? theme : "dark";
       document.documentElement.setAttribute("data-theme", state.theme);
       $("themeSelect").value = state.theme;
     }

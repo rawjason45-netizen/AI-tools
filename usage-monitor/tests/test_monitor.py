@@ -251,9 +251,9 @@ class MiniPanelTests(unittest.TestCase):
         import mini_popup
         self.assertIsNone(mini_popup._remaining_bar(None))
         self.assertIsNone(mini_popup._remaining_bar({'remaining_percent': None}))
-        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 0}), (0, '#a42b2d'))
-        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 50}), (50, '#ae7b20'))
-        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 100}), (100, '#1f7240'))
+        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 0}), (0, '#df5658'))
+        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 50}), (50, '#e0a849'))
+        self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 100}), (100, '#3aae65'))
         self.assertEqual(mini_popup._remaining_bar({'remaining_percent': 120})[0], 100)
 
     def test_used_and_remaining_bars_have_opposite_lengths(self):
@@ -268,7 +268,8 @@ class MiniPanelTests(unittest.TestCase):
 
     def test_all_themes_have_complete_mini_panel_palettes(self):
         import mini_popup
-        self.assertEqual(set(mini_popup.THEMES), {'dark', 'light', 'navy', 'forest', 'sepia'})
+        self.assertEqual(set(mini_popup.THEMES), {'dark', 'light', 'navy', 'forest', 'sepia', 'violet', 'rose', 'slate'})
+        self.assertEqual(set(mini_popup.THEMES), set(mini_popup.THEME_NAMES))
         baseline = set(mini_popup.THEMES['dark'])
         for palette in mini_popup.THEMES.values():
             self.assertEqual(set(palette), baseline)
