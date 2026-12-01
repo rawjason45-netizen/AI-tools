@@ -116,6 +116,19 @@ class CreditsAndRecommendationsTests(unittest.TestCase):
 
 
 class MiniPanelTests(unittest.TestCase):
+    def test_current_and_recommended_labels_can_coexist(self):
+        import mini_popup
+        snapshot = {'codex': {'recommendation': {'account_id': 'a'}, 'workspaces': [
+            {'account_id': 'a', 'name': 'Primary', 'bound': True, 'is_primary': True,
+             'usage': {'ok': True}},
+            {'account_id': 'b', 'name': 'Other', 'bound': True, 'is_primary': False,
+             'usage': {'ok': True}},
+        ]}}
+        rows = mini_popup._build_rows(snapshot)[-2:]
+        self.assertTrue(rows[0]['is_current'] and rows[0]['is_recommended'])
+        self.assertIn('[当前][推荐]', rows[0]['name'])
+        self.assertFalse(rows[1]['is_current'] or rows[1]['is_recommended'])
+
     def test_nearest_known_expiry_and_partial_data(self):
         import mini_popup
         now = 2000000000

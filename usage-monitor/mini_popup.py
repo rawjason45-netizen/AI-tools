@@ -26,6 +26,9 @@ THEMES = {
         "bg": "#151821",
         "header_bg": "#1a1f2b",
         "row_alt": "#191e29",
+        "row_current": "#202f4a",
+        "row_recommended": "#19382d",
+        "row_current_recommended": "#263d44",
         "border": "#2e3648",
         "divider": "#262d3d",
         "text": "#eef1f7",
@@ -43,6 +46,9 @@ THEMES = {
         "bg": "#ffffff",
         "header_bg": "#f4f6fa",
         "row_alt": "#f8fafc",
+        "row_current": "#e3edff",
+        "row_recommended": "#e1f4e8",
+        "row_current_recommended": "#dcefee",
         "border": "#cbd5e1",
         "divider": "#e2e8f0",
         "text": "#0f172a",
@@ -178,14 +184,17 @@ def _build_rows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
         if not show_personal and ws.get("structure") == "personal":
             continue
         name = ws.get("name") or "Codex"
-        if ws.get("is_primary"):
-            name = f"{name} ★"
-        if recommended_id and ws.get("account_id") == recommended_id:
-            name = f"推荐 · {name}"
+        is_current = bool(ws.get("is_primary"))
+        is_recommended = bool(recommended_id and ws.get("account_id") == recommended_id)
+        tags = ("[当前]" if is_current else "") + ("[推荐]" if is_recommended else "")
+        if tags:
+            name = f"{tags} {name}"
         if not ws.get("bound"):
             rows.append(
                 {
                     "name": name,
+                    "is_current": is_current,
+                    "is_recommended": is_recommended,
                     "is_gemini": False,
                     "s5_pct": "未绑定",
                     "s5_reset": "--",
@@ -201,6 +210,8 @@ def _build_rows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
             rows.append(
                 {
                     "name": name,
+                    "is_current": is_current,
+                    "is_recommended": is_recommended,
                     "is_gemini": False,
                     "s5_pct": "失败",
                     "s5_reset": "--",
@@ -233,6 +244,8 @@ def _build_rows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
         rows.append(
             {
                 "name": name,
+                "is_current": is_current,
+                "is_recommended": is_recommended,
                 "is_gemini": False,
                 "s5_pct": _format_pct(s5, show_used),
                 "s5_reset": _format_reset_short(s5.get("reset_at") if s5 else None, s5 is not None),
@@ -500,6 +513,12 @@ class MiniHoverPanel:
         rows = _build_rows(snap)
         for idx, r in enumerate(rows, start=1):
             row_bg = pal["row_alt"] if idx % 2 == 0 else pal["bg"]
+            if r.get("is_current") and r.get("is_recommended"):
+                row_bg = pal["row_current_recommended"]
+            elif r.get("is_current"):
+                row_bg = pal["row_current"]
+            elif r.get("is_recommended"):
+                row_bg = pal["row_recommended"]
             name_text = r["name"]
             if len(name_text) > 20:
                 name_text = name_text[:19] + "…"

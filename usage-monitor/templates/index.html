@@ -440,6 +440,25 @@
       background: var(--bg-card-subtle);
     }
 
+    .ws-card.ws-current {
+      background: linear-gradient(135deg, var(--accent-soft), var(--bg-card));
+      border-color: var(--accent);
+    }
+
+    .ws-card.ws-recommended {
+      background: linear-gradient(135deg, var(--ok-soft), var(--bg-card));
+      border-color: var(--ok);
+    }
+
+    .ws-card.ws-current.ws-recommended {
+      background: linear-gradient(135deg, var(--accent-soft), var(--ok-soft));
+      border-color: var(--accent);
+      box-shadow: inset 0 -3px 0 var(--ok);
+    }
+
+    .ws-card.ws-current:hover { border-color: var(--accent); }
+    .ws-card.ws-recommended:not(.ws-current):hover { border-color: var(--ok); }
+
     .ws-head {
       display: flex;
       align-items: flex-start;
@@ -964,15 +983,18 @@
       grid.innerHTML = visible.map((ws) => {
         const planLabel = (ws.plan_type || "team").toUpperCase();
         const planClass = planLabel === "FREE" ? "" : "blue";
+        const isRecommended = Boolean(recommendation && recommendation.account_id === ws.account_id);
+        const cardClass = `ws-card${ws.is_primary ? " ws-current" : ""}${isRecommended ? " ws-recommended" : ""}`;
 
         if (!ws.bound) {
           const isThisRunning = isBindingAny && bindState.target_account_id === ws.account_id;
           return `
-            <article class="ws-card unbound">
+            <article class="${cardClass} unbound">
               <div class="ws-head">
                 <div class="ws-name-row">
                   <span class="ws-name">${escapeHtml(ws.name)}</span>
                   <span class="pill ${planClass}">${escapeHtml(planLabel)}</span>
+                  ${ws.is_primary ? '<span class="pill blue">当前</span>' : ""}
                 </div>
                 <span class="pill">待授权</span>
               </div>
@@ -997,12 +1019,12 @@
         const u = ws.usage;
         if (!u || !u.ok) {
           return `
-            <article class="ws-card">
+            <article class="${cardClass}">
               <div class="ws-head">
                 <div class="ws-name-row">
                   <span class="ws-name">${escapeHtml(ws.name)}</span>
                   <span class="pill ${planClass}">${escapeHtml(planLabel)}</span>
-                  ${ws.is_primary ? '<span class="pill green">默认</span>' : ""}
+                  ${ws.is_primary ? '<span class="pill blue">当前</span>' : ""}
                 </div>
                 <div class="ws-actions">
                   <button class="btn btn-ghost" type="button" data-bind-id="${escapeHtml(ws.account_id)}" data-bind-name="${escapeHtml(ws.name)}">重绑</button>
@@ -1020,13 +1042,13 @@
         const credits = u.reset_credits || 0;
 
         return `
-          <article class="ws-card">
+          <article class="${cardClass}">
             <div class="ws-head">
               <div class="ws-name-row">
                 <span class="ws-name">${escapeHtml(ws.name)}</span>
                 <span class="pill ${planClass}">${escapeHtml(planLabel)}</span>
-                ${ws.is_primary ? '<span class="pill green">默认</span>' : ""}
-                ${recommendation && recommendation.account_id === ws.account_id ? '<span class="pill green">推荐</span>' : ""}
+                ${ws.is_primary ? '<span class="pill blue">当前</span>' : ""}
+                ${isRecommended ? '<span class="pill green">推荐</span>' : ""}
                 ${credits > 0 ? `<button type="button" class="pill amber" data-credit-id="${escapeHtml(ws.account_id)}" title="查看重置券有效期">${credits} 张重置券</button>` : ""}
                 ${u.limit_reached ? '<span class="pill red">已触达限额</span>' : ""}
               </div>
