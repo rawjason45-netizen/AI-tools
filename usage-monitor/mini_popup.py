@@ -9,6 +9,7 @@ import time
 import tkinter as tk
 from datetime import datetime
 from typing import Any, Callable
+from version import VERSION
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 user32.GetCursorPos.argtypes = [ctypes.POINTER(wt.POINT)]
@@ -443,7 +444,7 @@ class MiniHoverPanel:
         ts_str = datetime.fromtimestamp(updated_at).strftime("%Y-%m-%d %H:%M:%S") if updated_at else "加载中…"
         title_lbl = tk.Label(
             header,
-            text=f"AI 用量速览（{mode_tag}）",
+            text=f"AI 用量速览 v{VERSION}（{mode_tag}）",
             bg=pal["header_bg"],
             fg=pal["text"],
             font=("Microsoft YaHei UI", 9, "bold"),

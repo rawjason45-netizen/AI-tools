@@ -38,6 +38,11 @@ class LocalSecurityTests(unittest.TestCase):
         self.client = server.create_app(server.MonitorState()).test_client()
         self.base = 'http://127.0.0.1:18429'
 
+    def test_status_exposes_application_version(self):
+        from version import VERSION
+        response = self.client.get('/api/status', base_url=self.base)
+        self.assertEqual(response.json['version'], VERSION)
+
     def test_cross_origin_and_rebinding_rejected(self):
         with patch.object(server.autostart, 'set_autostart') as change:
             res = self.client.post('/api/autostart', base_url=self.base,

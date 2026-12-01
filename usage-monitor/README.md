@@ -2,6 +2,8 @@
 
 Windows 本地托盘工具，显示当前用户的 Codex 工作空间及 Google Antigravity 配额、重置时间。它是第三方工具，不隶属于 OpenAI 或 Google。
 
+当前版本：**v0.1.0**。运行版本可在完整面板和极简面板标题中查看；修改版本时以 `version.py` 为准，并同步更新此处。
+
 ## 在另一台电脑上安装（也适用于让 Codex 协助部署）
 
 1. 使用 Windows 10/11，安装 Python 3.10 或更新版本，并确保 Python Launcher `py` 或 `python` 命令可用。安装具有 Tk 支持的 Python（托盘小窗口使用 Tk）。

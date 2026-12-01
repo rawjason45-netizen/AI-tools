@@ -654,7 +654,7 @@
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">AI</div>
         <div>
-          <div class="brand-title">AI 用量监控面板</div>
+          <div class="brand-title">AI 用量监控面板 <span id="appVersion"></span></div>
           <div class="brand-meta">
             <span id="statusDot" class="status-dot"></span>
             <span id="updatedText">正在加载数据…</span>
@@ -1115,6 +1115,7 @@
     function renderAll() {
       const snap = state.snapshot;
       if (!snap) return;
+      $("appVersion").textContent = snap.version ? `v${snap.version}` : "";
 
       const dot = $("statusDot");
       const updatedText = $("updatedText");

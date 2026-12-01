@@ -13,6 +13,7 @@ from flask import Flask, jsonify, render_template, request
 
 import autostart
 import providers
+from version import VERSION
 
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_HOST = "127.0.0.1"
@@ -38,6 +39,7 @@ class MonitorState:
             "updated_at": None,
         }
         snap["refreshing"] = self._refreshing
+        snap["version"] = VERSION
         return snap
 
     def get_snapshot(self) -> dict[str, Any]:
