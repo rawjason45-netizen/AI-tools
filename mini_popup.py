@@ -173,12 +173,15 @@ def _build_rows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
         )
 
     codex = snapshot.get("codex") or {}
+    recommended_id = (codex.get("recommendation") or {}).get("account_id")
     for ws in codex.get("workspaces") or []:
         if not show_personal and ws.get("structure") == "personal":
             continue
         name = ws.get("name") or "Codex"
         if ws.get("is_primary"):
             name = f"{name} ★"
+        if recommended_id and ws.get("account_id") == recommended_id:
+            name = f"推荐 · {name}"
         if not ws.get("bound"):
             rows.append(
                 {
@@ -210,6 +213,23 @@ def _build_rows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         s5 = u.get("session_5h")
         wk = u.get("weekly")
+        details = u.get("reset_credit_details")
+        count = u.get("reset_credits") or 0
+        expiries = [c["expires_at"] for c in details or [] if isinstance(c.get("expires_at"), (int, float)) and c["expires_at"] > time.time()]
+        if expiries:
+            credit_expiry = _format_reset_short(min(expiries), True)
+            if len(details) < count or any(not c.get("expiry_known") for c in details):
+                credit_expiry += "*"
+        elif count and details is None:
+            credit_expiry = "明细未知"
+        elif count and len(details) < count:
+            credit_expiry = "明细不全"
+        elif count and any(not c.get("expiry_known") for c in details):
+            credit_expiry = "有效期未知"
+        elif count and details and all(c.get("expiry_known") and c.get("expires_at") is None for c in details):
+            credit_expiry = "无期限"
+        else:
+            credit_expiry = "--"
         rows.append(
             {
                 "name": name,
@@ -220,6 +240,7 @@ def _build_rows(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
                 "wk_pct": _format_pct(wk, show_used),
                 "wk_reset": _format_reset_short(wk.get("reset_at") if wk else None, wk is not None),
                 "wk_bucket": wk,
+                "credit_expiry": credit_expiry,
             }
         )
 
@@ -406,7 +427,7 @@ class MiniHoverPanel:
         header.pack(fill="x")
 
         updated_at = snap.get("updated_at")
-        ts_str = datetime.fromtimestamp(updated_at).strftime("%H:%M:%S") if updated_at else "加载中…"
+        ts_str = datetime.fromtimestamp(updated_at).strftime("%Y-%m-%d %H:%M:%S") if updated_at else "加载中…"
         title_lbl = tk.Label(
             header,
             text=f"AI 用量速览（{mode_tag}）",
@@ -464,6 +485,7 @@ class MiniHoverPanel:
             ("重置", "w", 2, (0, 16)),
             ("周限额", "e", 3, (0, 6)),
             ("周重置", "w", 4, (0, 0)),
+            ("最近券到期", "w", 5, (12, 0)),
         ]
         for text, anchor, col, pad in headers:
             tk.Label(
@@ -491,6 +513,7 @@ class MiniHoverPanel:
                 (r["s5_reset"], pal["sub"], ("Microsoft YaHei UI", 8), "w", (0, 16)),
                 (r["wk_pct"], cw, ("Consolas", 9, "bold"), "e", (0, 6)),
                 (r["wk_reset"], pal["sub"], ("Microsoft YaHei UI", 8), "w", (0, 0)),
+                (r.get("credit_expiry", "--"), pal["sub"], ("Microsoft YaHei UI", 8), "w", (12, 0)),
             ]
             for col, (txt, fg, fnt, anc, pad) in enumerate(cells):
                 tk.Label(
@@ -503,3 +526,7 @@ class MiniHoverPanel:
                     pady=4,
                     padx=3 if col == 0 else 2,
                 ).grid(row=idx, column=col, sticky="ew", padx=pad)
+        if any(str(row.get("credit_expiry", "")).endswith("*") for row in rows):
+            tk.Label(table, text="* 仅为已知券中最早到期时间，部分有效期未知", bg=pal["bg"],
+                     fg=pal["muted"], font=("Microsoft YaHei UI", 8), anchor="w").grid(
+                         row=len(rows) + 1, column=0, columnspan=6, sticky="w", pady=(5, 0))

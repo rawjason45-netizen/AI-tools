@@ -45,6 +45,10 @@ class MonitorState:
             snap = self._build_snapshot_unlocked()
         snap["bind_status"] = self.bind_manager.status()
         snap["autostart"] = autostart.is_autostart_enabled()
+        codex = dict(snap.get("codex") or {})
+        codex["recommendation"] = providers.recommend_codex_workspace(
+            codex.get("workspaces") or [], bool((snap.get("settings") or {}).get("show_personal_workspace")))
+        snap["codex"] = codex
         return snap
 
     def refresh_now(self, wait_if_busy: bool = True) -> dict[str, Any]:

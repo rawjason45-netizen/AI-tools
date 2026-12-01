@@ -723,6 +723,7 @@
       </div>
 
       <div id="codexError" class="banner error" style="display:none;"></div>
+      <div id="recommendation" class="banner info" style="display:none;"></div>
       <div id="wsGrid" class="ws-grid"></div>
     </section>
   </main>
@@ -746,6 +747,14 @@
         <tbody id="modelsTableBody"></tbody>
       </table>
     </div>
+  </dialog>
+
+  <dialog id="creditsDialog" aria-labelledby="creditsDialogTitle">
+    <div class="dialog-head">
+      <strong id="creditsDialogTitle">重置券有效期</strong>
+      <button id="closeCreditsDialog" class="btn btn-ghost" type="button">关闭</button>
+    </div>
+    <div class="dialog-body" id="creditsDialogBody"></div>
   </dialog>
 
   <script>
@@ -920,6 +929,7 @@
 
     function renderCodex(codex) {
       const errEl = $("codexError");
+      const recEl = $("recommendation");
       const grid = $("wsGrid");
       const countPill = $("codexCountPill");
 
@@ -927,6 +937,7 @@
         errEl.style.display = "flex";
         errEl.textContent = (codex && codex.error) || "无法读取 Codex 工作空间";
         countPill.style.display = "none";
+        recEl.style.display = "none";
         grid.innerHTML = "";
         return;
       }
@@ -939,6 +950,9 @@
       }
 
       const allWs = codex.workspaces || [];
+      const recommendation = codex.recommendation;
+      recEl.style.display = recommendation ? "flex" : "none";
+      recEl.textContent = recommendation ? `推荐使用：${recommendation.name}。免费空间不参与推荐；按 5 小时及周额度的剩余比例与距重置时间估算，以较紧张的一项为准；不同套餐实际额度可能不同。` : "";
       const visible = allWs.filter((w) => state.showPersonal || w.structure !== "personal");
       const boundCount = visible.filter((w) => w.bound).length;
       countPill.textContent = `${boundCount} / ${visible.length} 已连接`;
@@ -1012,7 +1026,8 @@
                 <span class="ws-name">${escapeHtml(ws.name)}</span>
                 <span class="pill ${planClass}">${escapeHtml(planLabel)}</span>
                 ${ws.is_primary ? '<span class="pill green">默认</span>' : ""}
-                ${credits > 0 ? `<span class="pill amber" title="可用免费限额重置券">${credits} 张重置券</span>` : ""}
+                ${recommendation && recommendation.account_id === ws.account_id ? '<span class="pill green">推荐</span>' : ""}
+                ${credits > 0 ? `<button type="button" class="pill amber" data-credit-id="${escapeHtml(ws.account_id)}" title="查看重置券有效期">${credits} 张重置券</button>` : ""}
                 ${u.limit_reached ? '<span class="pill red">已触达限额</span>' : ""}
               </div>
               <div class="ws-actions">
@@ -1099,7 +1114,8 @@
         const hh = String(dt.getHours()).padStart(2, "0");
         const mm = String(dt.getMinutes()).padStart(2, "0");
         const ss = String(dt.getSeconds()).padStart(2, "0");
-        updatedText.textContent = `更新于 ${hh}:${mm}:${ss} · 每 ${snap.settings?.refresh_interval_seconds || 60}s 自动同步`;
+        const date = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}`;
+        updatedText.textContent = `更新于 ${date} ${hh}:${mm}:${ss} · 每 ${snap.settings?.refresh_interval_seconds || 60}s 自动同步`;
       } else {
         updatedText.textContent = "正在首次拉取…";
       }
@@ -1268,6 +1284,35 @@
     });
 
     $("wsGrid").addEventListener("click", (e) => {
+      const creditBtn = e.target.closest("[data-credit-id]");
+      if (creditBtn) {
+        const ws = (state.snapshot?.codex?.workspaces || []).find(w => w.account_id === creditBtn.getAttribute("data-credit-id"));
+        if (!ws) return;
+        const usage = ws.usage || {};
+        $("creditsDialogTitle").textContent = `${ws.name} · 重置券有效期`;
+        const details = usage.reset_credit_details;
+        const body = $("creditsDialogBody");
+        body.replaceChildren();
+        if (!Array.isArray(details)) {
+          body.textContent = usage.reset_credit_details_error || "明细不可用，请稍后刷新。";
+        } else {
+          const list = document.createElement("ul");
+          for (const credit of details) {
+            const li = document.createElement("li");
+            const expiry = credit.expires_at ? new Date(credit.expires_at * 1000).toLocaleString() : (credit.expiry_known ? "无到期时间" : "有效期未知");
+            li.textContent = `${credit.title}：${expiry}`;
+            list.appendChild(li);
+          }
+          body.appendChild(list);
+          if (details.length < (usage.reset_credits || 0)) {
+            const note = document.createElement("p");
+            note.textContent = `接口仅返回 ${details.length} / ${usage.reset_credits} 张的明细，其余有效期未知。`;
+            body.appendChild(note);
+          }
+        }
+        $("creditsDialog").showModal();
+        return;
+      }
       const bindBtn = e.target.closest("[data-bind-id]");
       if (bindBtn) {
         startBind(bindBtn.getAttribute("data-bind-id"), bindBtn.getAttribute("data-bind-name"));
@@ -1278,6 +1323,8 @@
         unbindWorkspace(unbindBtn.getAttribute("data-unbind-id"), unbindBtn.getAttribute("data-unbind-name"));
       }
     });
+
+    $("closeCreditsDialog").addEventListener("click", () => $("creditsDialog").close());
 
     document.addEventListener("keydown", (e) => {
       if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey) {

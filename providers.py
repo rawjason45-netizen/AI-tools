@@ -611,6 +611,7 @@ def _fetch_single_codex_usage(cred: dict[str, Any]) -> dict[str, Any]:
             reloaded = _read_codex_auth_file(Path(cred["auth_path"]))
             if reloaded:
                 raw = _do_req(reloaded["access_token"], reloaded["account_id"])
+                cred = reloaded
             else:
                 raise
         else:
@@ -618,6 +619,30 @@ def _fetch_single_codex_usage(cred: dict[str, Any]) -> dict[str, Any]:
 
     rl = raw.get("rate_limit") or {}
     reset_credits = raw.get("rate_limit_reset_credits") or {}
+    count = reset_credits.get("available_count", 0)
+    details = None
+    details_error = None
+    if count > 0:
+        try:
+            response = _http_json(
+                "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
+                headers={"Authorization": f"Bearer {cred['access_token']}",
+                         "ChatGPT-Account-Id": cred["account_id"], "User-Agent": CODEX_UA},
+            )
+            if not isinstance(response.get("credits"), list):
+                raise ValueError("接口未返回重置券明细")
+            details = []
+            for item in response["credits"]:
+                if not isinstance(item, dict) or item.get("status") != "available":
+                    continue
+                value = item.get("expires_at")
+                expiry = _parse_iso_to_epoch(value) if isinstance(value, str) else value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+                details.append({"title": item.get("title") or "重置券",
+                                "expires_at": expiry,
+                                "expiry_known": "expires_at" in item and (value is None or expiry is not None)})
+            details.sort(key=lambda x: (x["expires_at"] is None, x["expires_at"] or 0))
+        except Exception:
+            details_error = "无法获取重置券明细，请稍后刷新"
     return {
         "ok": True,
         "error": None,
@@ -628,9 +653,41 @@ def _fetch_single_codex_usage(cred: dict[str, Any]) -> dict[str, Any]:
         "limit_reached": rl.get("limit_reached", False),
         "session_5h": _parse_codex_window(rl.get("primary_window")),
         "weekly": _parse_codex_window(rl.get("secondary_window")),
-        "reset_credits": reset_credits.get("available_count", 0),
+        "reset_credits": count,
+        "reset_credit_details": details,
+        "reset_credit_details_error": details_error,
         "fetched_at": int(time.time()),
     }
+
+
+def recommend_codex_workspace(workspaces: list[dict[str, Any]], show_personal: bool = False,
+                              now: float | None = None) -> dict[str, Any] | None:
+    """Rank comparable workspaces by their tightest remaining percent per hour to reset."""
+    now = time.time() if now is None else now
+    candidates = []
+    for ws in workspaces:
+        if not ws.get("bound") or (not show_personal and ws.get("structure") == "personal"):
+            continue
+        usage = ws.get("usage") or {}
+        plan = str(usage.get("plan_type") or ws.get("plan_type") or "").strip().lower()
+        if plan == "free":
+            continue
+        if not usage.get("ok") or usage.get("limit_reached") or usage.get("allowed") is False:
+            continue
+        scores, remaining = [], []
+        for key in ("session_5h", "weekly"):
+            window = usage.get(key) or {}
+            pct, reset = window.get("remaining_percent"), window.get("reset_at")
+            if not isinstance(pct, (int, float)) or not isinstance(reset, (int, float)) or pct <= 0 or reset <= now:
+                break
+            remaining.append(pct)
+            scores.append(pct / max(1.0, (reset - now) / 3600.0))
+        else:
+            candidates.append((min(scores), min(remaining), ws))
+    if not candidates:
+        return None
+    best = max(candidates, key=lambda x: (x[0], x[1]))[2]
+    return {"account_id": best.get("account_id"), "name": best.get("name") or "Codex"}
 
 
 def fetch_codex_workspaces(settings: dict[str, Any] | None = None) -> dict[str, Any]:

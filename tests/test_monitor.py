@@ -57,4 +57,76 @@ class LocalSecurityTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             change.assert_called_once_with(True)
 
+class CreditsAndRecommendationsTests(unittest.TestCase):
+    def _workspace(self, name, remaining, reset_hours, **kwargs):
+        return {'account_id': name, 'name': name, 'bound': True, 'structure': kwargs.get('structure', 'team'),
+                'usage': {'ok': True, 'allowed': True, 'session_5h': {'remaining_percent': remaining, 'reset_at': 1000 + reset_hours * 3600},
+                          'weekly': {'remaining_percent': remaining, 'reset_at': 1000 + reset_hours * 3600}}}
+
+    def test_recommendation_uses_reset_and_remaining(self):
+        slow = self._workspace('slow', 90, 20)
+        soon = self._workspace('soon', 50, 2)
+        self.assertEqual(providers.recommend_codex_workspace([slow, soon], now=1000)['account_id'], 'soon')
+        soon['usage']['limit_reached'] = True
+        self.assertEqual(providers.recommend_codex_workspace([slow, soon], now=1000)['account_id'], 'slow')
+        slow['usage']['weekly'] = None
+        self.assertIsNone(providers.recommend_codex_workspace([slow, soon], now=1000))
+
+    def test_hidden_personal_and_expired_data_excluded(self):
+        personal = self._workspace('personal', 99, 1, structure='personal')
+        self.assertIsNone(providers.recommend_codex_workspace([personal], now=1000))
+        self.assertIsNotNone(providers.recommend_codex_workspace([personal], show_personal=True, now=1000))
+        self.assertIsNone(providers.recommend_codex_workspace([personal], show_personal=True, now=5000))
+
+    def test_free_accounts_are_not_recommended(self):
+        free = self._workspace('free', 99, 1)
+        paid = self._workspace('paid', 60, 5)
+        free['plan_type'] = 'free'
+        paid['plan_type'] = 'team'
+        self.assertEqual(providers.recommend_codex_workspace([free, paid], now=1000)['account_id'], 'paid')
+        self.assertIsNone(providers.recommend_codex_workspace([free], now=1000))
+        free['usage']['plan_type'] = 'FREE'
+        free['plan_type'] = 'team'
+        self.assertIsNone(providers.recommend_codex_workspace([free], now=1000))
+
+    def test_credit_details_are_filtered_and_sorted(self):
+        def fake(url, headers, body=None, timeout=15):
+            if url.endswith('/usage'):
+                return {'rate_limit_reset_credits': {'available_count': 3}}
+            return {'credits': [
+                {'status':'available','title':'later','expires_at':'2030-01-02T00:00:00Z'},
+                {'status':'redeemed','expires_at':'2028-01-01T00:00:00Z'},
+                {'status':'available','title':'earlier','expires_at':'2030-01-01T00:00:00Z'},
+                {'status':'available','title':'no expiry','expires_at':None}]}
+        with patch.object(providers, '_http_json', fake):
+            result = providers._fetch_single_codex_usage({'access_token':'test','account_id':'test'})
+        self.assertEqual([x['title'] for x in result['reset_credit_details']], ['earlier','later','no expiry'])
+        self.assertTrue(result['reset_credit_details'][2]['expiry_known'])
+        self.assertIsNone(result['reset_credit_details'][2]['expires_at'])
+
+    def test_credit_detail_failure_preserves_usage(self):
+        def fake(url, headers, body=None, timeout=15):
+            if url.endswith('/usage'): return {'rate_limit_reset_credits': {'available_count': 1}}
+            raise urllib.error.HTTPError(url, 429, 'Too Many Requests', None, None)
+        with patch.object(providers, '_http_json', fake):
+            result = providers._fetch_single_codex_usage({'access_token':'test','account_id':'test'})
+        self.assertTrue(result['ok'])
+        self.assertIsNone(result['reset_credit_details'])
+        self.assertTrue(result['reset_credit_details_error'])
+
+
+class MiniPanelTests(unittest.TestCase):
+    def test_nearest_known_expiry_and_partial_data(self):
+        import mini_popup
+        now = 2000000000
+        snapshot = {'codex': {'recommendation': {'account_id':'x'}, 'workspaces': [
+            {'account_id':'x', 'name':'Space', 'bound':True, 'usage': {'ok':True, 'reset_credits':2,
+                'reset_credit_details':[{'expires_at':now + 4000,'expiry_known':True}],
+                'session_5h':None,'weekly':None}}]}}
+        with patch.object(mini_popup.time, 'time', return_value=now):
+            rows = mini_popup._build_rows(snapshot)
+        row = rows[-1]
+        self.assertIn('推荐', row['name'])
+        self.assertTrue(row['credit_expiry'].endswith('*'))
+
 if __name__ == '__main__': unittest.main()
